@@ -6,12 +6,25 @@ let figuresPromise: Promise<Record<string, FigureMeta>> | null = null;
 const chunkCache = new Map<string, Promise<Record<string, RawScriptEntry>>>();
 
 async function fetchGzipJson<T>(relativePath: string): Promise<T> {
-  const res = await fetch(relativePath);
-  if (!res.ok) {
-    throw new Error(`Failed to load bundled data: ${relativePath} (HTTP ${res.status})`);
+  const candidates = relativePath.endsWith('.gz')
+    ? [relativePath.slice(0, -3), relativePath]
+    : [relativePath];
+
+  let res: Response | null = null;
+  for (const candidate of candidates) {
+    const attempt = await fetch(candidate);
+    if (attempt.ok) {
+      res = attempt;
+      break;
+    }
+    res = attempt;
+  }
+
+  if (!res || !res.ok) {
+    throw new Error(`Failed to load bundled data: ${relativePath} (HTTP ${res?.status ?? 0})`);
   }
   const buf = new Uint8Array(await res.arrayBuffer());
-  // If the server/WebView already transparently decompressed gzip, parse directly
+  // If the bytes are still gzip-compressed (e.g. web dev/preview), decompress with fflate
   if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
     const decompressed = gunzipSync(buf);
     return JSON.parse(strFromU8(decompressed)) as T;
