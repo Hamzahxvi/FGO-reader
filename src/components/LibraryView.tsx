@@ -629,8 +629,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               </div>
             </div>
 
-            <div className="modal-body">
-              {progress.fgo[activeChapterModal.id]?.checkpoint && (
+            {progress.fgo[activeChapterModal.id]?.checkpoint && (
+              <div className="modal-sticky-top">
                 <button
                   className="term-continue-strip glass"
                   onClick={() => {
@@ -656,8 +656,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     Resume
                   </span>
                 </button>
-              )}
+              </div>
+            )}
 
+            <div className="modal-body">
               <div className="modal-group">
                 {activeChapterModal.sections.map((sec, idx) => {
                   const chProg = progress.fgo[activeChapterModal.id];
@@ -692,9 +694,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
                         {isRead ? (
-                          <span className="term-banner-badge completed">Completed</span>
+                          <span className="section-status-pill completed">Completed</span>
                         ) : isInProg ? (
-                          <span className="term-banner-badge in-progress">
+                          <span className="section-status-pill in-progress">
                             Line {chProg!.checkpoint!.stepIndex + 1}
                           </span>
                         ) : null}

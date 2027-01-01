@@ -53,15 +53,26 @@ export function resolveAndPreloadImage(rawUrl?: string | null): Promise<string |
   if (inflight) return inflight;
 
   const task = (async () => {
-    const uri = await resolveAndCacheThumbnail(normalized);
-    if (!uri) return null;
+    // Always prefer NA English banners over JP banners when available
+    const preferredUrl = normalized.includes('/JP/Banner/')
+      ? normalized.replace('/JP/Banner/', '/NA/Banner/')
+      : normalized;
 
-    const candidates = [uri, toJpFallbackUrl(uri)].filter((u): u is string => Boolean(u));
-    for (const candidate of candidates) {
-      const ok = await decodeImage(candidate);
+    const candidates = Array.from(
+      new Set(
+        [preferredUrl, normalized, toJpFallbackUrl(preferredUrl)].filter((u): u is string =>
+          Boolean(u)
+        )
+      )
+    );
+
+    for (const remote of candidates) {
+      const uri = await resolveAndCacheThumbnail(remote);
+      if (!uri) continue;
+      const ok = await decodeImage(uri);
       if (ok) {
-        resolvedUrlCache.set(normalized, candidate);
-        return candidate;
+        resolvedUrlCache.set(normalized, uri);
+        return uri;
       }
     }
     return null;
