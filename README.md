@@ -4,6 +4,13 @@ A standalone, offline-capable Android visual novel reader for **Fate/Grand Order
 
 All FGO story text—**Main Story** (Arc 1 Singularities, Arc 1.5 Epic of Remnant, Arc 2 Lostbelts, Arc 2.5 Ordeal Call, Arc 3 After-Time), **Events**, and **Servant Interludes**—is bundled directly inside the app in compact gzipped JSON chunks so every line works **100% offline out of the box**.
 
+## Download (Android APK)
+
+- **Direct APK Download (Latest):** [FGO-Offline-Reader-debug.apk](https://github.com/Hamzahxvi/FGO-reader/releases/latest/download/FGO-Offline-Reader-debug.apk)
+- **All Releases:** [GitHub Releases (`v0.1.0`)](https://github.com/Hamzahxvi/FGO-reader/releases/tag/v0.1.0)
+
+> **Install note:** Enable **"Install from unknown sources"** on your Android device if prompted when opening the `.apk`.
+
 ## Features
 
 - **100% Offline Story Text**: All bundled scripts decompress on demand in milliseconds via `fflate` without needing an internet connection.
