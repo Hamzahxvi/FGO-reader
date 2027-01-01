@@ -147,6 +147,7 @@ export interface BookmarkItem {
 
 export type TextSpeed = 'slow' | 'normal' | 'fast' | 'instant';
 export type MediaMode = 'cached-only' | 'online-fallback' | 'text-only';
+export type OrientationLock = 'auto' | 'portrait' | 'landscape';
 
 export interface ReaderSettings {
   textScale: number; // 0.75 .. 1.5
@@ -158,4 +159,5 @@ export interface ReaderSettings {
   muted: boolean;
   mediaMode: MediaMode;
   autoPlaySeconds: number;
+  orientationLock: OrientationLock;
 }

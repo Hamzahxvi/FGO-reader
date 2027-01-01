@@ -366,11 +366,12 @@ button {
   position: absolute;
   bottom: 0;
   left: 50%;
-  height: 88%;
+  height: 92%;
   max-height: 620px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  transform-origin: bottom center;
   transition: transform 0.25s ease, filter 0.2s ease, opacity 0.25s ease;
 }
 
@@ -382,8 +383,6 @@ button {
   height: 100%;
   width: auto;
   max-width: none;
-  object-fit: contain;
-  object-position: bottom center;
   display: block;
 }
 
@@ -397,7 +396,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: calc(var(--safe-top) + 10px) 12px 10px;
+  padding: calc(var(--safe-top) + 10px) max(12px, var(--safe-right)) 10px max(12px, var(--safe-left));
   background: linear-gradient(to bottom, rgba(13, 11, 10, 0.85), rgba(13, 11, 10, 0));
 }
 
@@ -431,7 +430,7 @@ button {
   position: relative;
   z-index: 15;
   width: 100%;
-  padding: 0 12px calc(var(--safe-bottom) + 10px);
+  padding: 0 max(12px, var(--safe-right)) calc(var(--safe-bottom) + 10px) max(12px, var(--safe-left));
   flex-shrink: 0;
 }
 
@@ -476,6 +475,52 @@ button {
   padding-top: 8px;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
   gap: 8px;
+}
+
+/* Landscape 16:9 Visual Novel Layout */
+@media (orientation: landscape) {
+  .vn-stage {
+    position: absolute;
+    inset: 0;
+  }
+
+  .vn-sprite-wrap {
+    height: 104%;
+    max-height: none;
+    bottom: -4%;
+  }
+
+  .vn-topbar {
+    padding: calc(var(--safe-top) + 6px) max(16px, var(--safe-right)) 6px max(16px, var(--safe-left));
+  }
+
+  .vn-dialogue-area {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 0 max(18px, var(--safe-right)) calc(var(--safe-bottom) + 8px) max(18px, var(--safe-left));
+  }
+
+  .vn-dialogue-box {
+    max-width: 920px;
+    min-height: 104px;
+    padding: 10px 16px 8px;
+    border-radius: 14px;
+  }
+
+  .vn-speaker {
+    margin-bottom: 3px;
+  }
+
+  .vn-text {
+    line-height: 1.48;
+  }
+
+  .vn-footer-row {
+    margin-top: 6px;
+    padding-top: 6px;
+  }
 }
 
 .vn-controls {

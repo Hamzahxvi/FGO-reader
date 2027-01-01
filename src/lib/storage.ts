@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   muted: false,
   mediaMode: 'online-fallback',
   autoPlaySeconds: 3.2,
+  orientationLock: 'auto',
 };
 
 function readJson<T>(key: string, fallback: T): T {

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type {
   BookmarkItem,
   ChapterMeta,
+  FigureMeta,
   LastScene,
   MediaMode,
   ProgressStore,
@@ -32,6 +33,7 @@ interface ActiveSession {
 
 export const App: React.FC = () => {
   const [catalog, setCatalog] = useState<StoryCatalog | null>(null);
+  const [figures, setFigures] = useState<Record<string, FigureMeta>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const [progress, setProgress] = useState<ProgressStore>(() => loadProgress());
   const [lastScene, setLastScene] = useState<LastScene | null>(() => loadLastScene());
@@ -43,8 +45,29 @@ export const App: React.FC = () => {
     loadCatalog()
       .then((cat) => setCatalog(cat))
       .catch((err) => setLoadError(String(err)));
-    loadFigures().catch(() => {});
+    loadFigures()
+      .then((figs) => setFigures(figs))
+      .catch(() => {});
   }, []);
+
+  // Apply optional orientation lock (Auto / Portrait / Landscape)
+  useEffect(() => {
+    const orientation = window.screen?.orientation as
+      | (ScreenOrientation & { lock?: (o: string) => Promise<void>; unlock?: () => void })
+      | undefined;
+    if (!orientation) return;
+    try {
+      if (settings.orientationLock === 'auto') {
+        orientation.unlock?.();
+      } else if (settings.orientationLock === 'portrait') {
+        orientation.lock?.('portrait')?.catch(() => {});
+      } else if (settings.orientationLock === 'landscape') {
+        orientation.lock?.('landscape')?.catch(() => {});
+      }
+    } catch {
+      // Ignore on unsupported browsers
+    }
+  }, [settings.orientationLock]);
 
   const handleUpdateSettings = (next: ReaderSettings) => {
     setSettings(next);
@@ -121,6 +144,7 @@ export const App: React.FC = () => {
         chapter={session.chapter}
         sectionIndex={session.sectionIndex}
         initialStepIndex={session.stepIndex}
+        figures={figures}
         settings={settings}
         bookmarks={bookmarks}
         onUpdateSettings={handleUpdateSettings}

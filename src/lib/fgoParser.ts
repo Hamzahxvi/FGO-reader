@@ -300,11 +300,27 @@ export function parseFgoSectionScripts(
         continue;
       }
 
-      // Speaker header: ＠SpeakerName
+      // Speaker header: ＠SpeakerName (or ＠A：SpeakerName / ＠A:??? / ＠Speaker=spot)
       if (trimmed.startsWith('＠')) {
         flushDialogue();
         if (inChoices) flushChoices();
-        currentSpeakerRaw = trimmed.slice(1).trim();
+        let speakerLine = trimmed.slice(1).trim();
+        const spotIdx = speakerLine.indexOf('=spot');
+        if (spotIdx >= 0) {
+          speakerLine = speakerLine.slice(0, spotIdx).trim();
+        }
+        const colonMatch = speakerLine.match(/[:：]/);
+        if (colonMatch && colonMatch.index !== undefined) {
+          const left = speakerLine.slice(0, colonMatch.index);
+          const right = speakerLine.slice(colonMatch.index + 1).trim();
+          const colorPrefixMatch = left.match(/^(\[[0-9a-fA-F]{6}\])/);
+          const slotCode = left.replace(/^\[[0-9a-fA-F]{6}\]/, '').trim();
+          if (/^[A-Za-z0-9]{1,4}$/.test(slotCode)) {
+            stage.activeSpeakerCode = slotCode;
+            speakerLine = colorPrefixMatch ? `${colorPrefixMatch[1]}${right}` : right;
+          }
+        }
+        currentSpeakerRaw = speakerLine;
         dialogueStartLine = idx + 1;
         continue;
       }

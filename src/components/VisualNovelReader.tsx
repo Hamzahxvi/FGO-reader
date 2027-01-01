@@ -17,7 +17,9 @@ import {
 import type {
   BookmarkItem,
   ChapterMeta,
+  FigureMeta,
   MediaMode,
+  OrientationLock,
   ReaderSettings,
   ReaderStep,
   TextSpeed,
@@ -27,6 +29,7 @@ import { loadChunk } from '../lib/storyStore';
 import { resolveMediaUrl } from '../lib/mediaCache';
 import { RichText } from './RichText';
 import { MediaManagerModal } from './MediaManagerModal';
+import { SpriteCanvas } from './SpriteCanvas';
 
 const CHARS_PER_SEC: Record<TextSpeed, number> = {
   slow: 24,
@@ -39,6 +42,7 @@ interface VisualNovelReaderProps {
   chapter: ChapterMeta;
   sectionIndex: number;
   initialStepIndex?: number;
+  figures: Record<string, FigureMeta>;
   settings: ReaderSettings;
   bookmarks: BookmarkItem[];
   onUpdateSettings: (next: ReaderSettings) => void;
@@ -53,6 +57,7 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
   chapter,
   sectionIndex,
   initialStepIndex = 0,
+  figures,
   settings,
   bookmarks,
   onUpdateSettings,
@@ -417,19 +422,13 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
                     zIndex: dimmed ? 2 : 5,
                   }}
                 >
-                  <img
+                  <SpriteCanvas
                     src={src}
+                    fallbackSrc={c.fallbackUrl}
                     alt={c.name}
+                    face={c.face}
+                    meta={figures[String(c.figureId)]}
                     className="vn-sprite-img"
-                    onError={(e) => {
-                      const el = e.currentTarget;
-                      if (el.dataset.triedFallback !== '1' && c.fallbackUrl) {
-                        el.dataset.triedFallback = '1';
-                        el.src = c.fallbackUrl;
-                      } else {
-                        el.style.display = 'none';
-                      }
-                    }}
                   />
                 </div>
               );
@@ -796,6 +795,32 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
                     onUpdateSettings({ ...settings, bgmVolume: parseFloat(e.target.value) })
                   }
                 />
+              </div>
+
+              <div className="setting-row">
+                <div>
+                  <div className="setting-label">Screen Orientation</div>
+                  <div className="setting-desc">Rotate freely or lock portrait/landscape</div>
+                </div>
+                <select
+                  value={settings.orientationLock}
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      ...settings,
+                      orientationLock: e.target.value as OrientationLock,
+                    })
+                  }
+                  style={{
+                    background: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 8,
+                    padding: '6px 10px',
+                  }}
+                >
+                  <option value="auto">Auto</option>
+                  <option value="portrait">Portrait</option>
+                  <option value="landscape">Landscape</option>
+                </select>
               </div>
 
               <div className="setting-row">
