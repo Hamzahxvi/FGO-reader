@@ -114,6 +114,7 @@ export interface ChapterProgress {
     section: number;
     scriptId: string;
     stepIndex: number;
+    totalSteps?: number;
   };
   updatedAt: number;
 }
@@ -128,7 +129,10 @@ export interface LastScene {
   chapterLabel: string;
   sectionIndex: number;
   sectionName: string;
+  scriptId: string;
   stepIndex: number;
+  totalSteps: number;
+  thumbnailUrl?: string;
   savedAt: number;
 }
 

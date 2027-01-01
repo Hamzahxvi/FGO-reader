@@ -1,3 +1,4 @@
+import { Preferences } from '@capacitor/preferences';
 import type {
   BookmarkItem,
   LastScene,
@@ -14,8 +15,8 @@ const KEYS = {
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
   textScale: 1.0,
-  boxOpacity: 0.68,
-  speed: 'normal',
+  boxOpacity: 0.72,
+  speed: 'fast',
   masterName: 'Ritsuka',
   masterGender: 'male',
   bgmVolume: 0.65,
@@ -35,11 +36,84 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson(key: string, value: unknown): void {
+  const serialized = JSON.stringify(value);
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    window.localStorage.setItem(key, serialized);
   } catch {
     // ignore quota errors
   }
+  // Mirror to native Android SharedPreferences via @capacitor/preferences
+  Preferences.set({ key, value: serialized }).catch(() => {});
+}
+
+async function readNativeJson<T>(key: string): Promise<T | null> {
+  try {
+    const { value } = await Preferences.get({ key });
+    if (!value) return null;
+    return JSON.parse(value) as T;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Hydrates progress, lastRead, settings, and bookmarks from Capacitor Preferences
+ * on startup, ensuring Android never loses reading state even if WebView storage clears.
+ */
+export async function hydrateFromNativePreferences(): Promise<{
+  progress: ProgressStore;
+  lastScene: LastScene | null;
+  settings: ReaderSettings;
+  bookmarks: BookmarkItem[];
+}> {
+  const [nativeProgress, nativeLast, nativeSettings, nativeBookmarks] = await Promise.all([
+    readNativeJson<ProgressStore>(KEYS.PROGRESS),
+    readNativeJson<LastScene>(KEYS.LAST_SCENE),
+    readNativeJson<Partial<ReaderSettings>>(KEYS.SETTINGS),
+    readNativeJson<BookmarkItem[]>(KEYS.BOOKMARKS),
+  ]);
+
+  const localProgress = loadProgress();
+  const mergedFgo: ProgressStore['fgo'] = { ...localProgress.fgo };
+  if (nativeProgress?.fgo) {
+    for (const [chId, rec] of Object.entries(nativeProgress.fgo)) {
+      const existing = mergedFgo[chId];
+      if (!existing || (rec.updatedAt ?? 0) > (existing.updatedAt ?? 0)) {
+        mergedFgo[chId] = rec;
+      }
+    }
+  }
+  const progress: ProgressStore = { fgo: mergedFgo };
+  if (Object.keys(mergedFgo).length > 0) {
+    try {
+      window.localStorage.setItem(KEYS.PROGRESS, JSON.stringify(progress));
+    } catch {}
+  }
+
+  const localLast = loadLastScene();
+  const lastScene =
+    nativeLast && (!localLast || (nativeLast.savedAt ?? 0) >= (localLast.savedAt ?? 0))
+      ? nativeLast
+      : localLast;
+  if (lastScene) {
+    try {
+      window.localStorage.setItem(KEYS.LAST_SCENE, JSON.stringify(lastScene));
+    } catch {}
+  }
+
+  const settings: ReaderSettings = {
+    ...DEFAULT_SETTINGS,
+    ...loadSettings(),
+    ...(nativeSettings ?? {}),
+  };
+
+  const localBookmarks = loadBookmarks();
+  const bookmarks =
+    Array.isArray(nativeBookmarks) && nativeBookmarks.length >= localBookmarks.length
+      ? nativeBookmarks
+      : localBookmarks;
+
+  return { progress, lastScene, settings, bookmarks };
 }
 
 export function loadProgress(): ProgressStore {
@@ -52,14 +126,15 @@ export function saveCheckpoint(
   chapterId: string,
   sectionIndex: number,
   scriptId: string,
-  stepIndex: number
+  stepIndex: number,
+  totalSteps?: number
 ): ProgressStore {
   const store = loadProgress();
   const prev = store.fgo[chapterId] ?? { read: [], updatedAt: 0 };
   store.fgo[chapterId] = {
     ...prev,
     last: sectionIndex,
-    checkpoint: { section: sectionIndex, scriptId, stepIndex },
+    checkpoint: { section: sectionIndex, scriptId, stepIndex, totalSteps },
     updatedAt: Date.now(),
   };
   writeJson(KEYS.PROGRESS, store);

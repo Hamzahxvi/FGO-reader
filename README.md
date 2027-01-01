@@ -7,7 +7,7 @@ All FGO story text—**Main Story** (Arc 1 Singularities, Arc 1.5 Epic of Remnan
 ## Download (Android APK)
 
 - **Direct APK Download (Latest):** [FGO-Offline-Reader-debug.apk](https://github.com/Hamzahxvi/FGO-reader/releases/latest/download/FGO-Offline-Reader-debug.apk)
-- **All Releases:** [GitHub Releases (`v0.1.2`)](https://github.com/Hamzahxvi/FGO-reader/releases/tag/v0.1.2)
+- **All Releases:** [GitHub Releases (`v0.1.3`)](https://github.com/Hamzahxvi/FGO-reader/releases/tag/v0.1.3)
 
 > **Install note:** Enable **"Install from unknown sources"** on your Android device if prompted when opening the `.apk`.
 

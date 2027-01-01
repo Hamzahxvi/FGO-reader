@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type {
   BookmarkItem,
   ChapterMeta,
@@ -12,6 +12,7 @@ import type {
 import { loadCatalog, loadFigures } from './lib/storyStore';
 import {
   addBookmark,
+  hydrateFromNativePreferences,
   loadBookmarks,
   loadLastScene,
   loadProgress,
@@ -24,6 +25,7 @@ import {
 } from './lib/storage';
 import { LibraryView } from './components/LibraryView';
 import { VisualNovelReader } from './components/VisualNovelReader';
+import { AppLogo } from './components/AppLogo';
 
 interface ActiveSession {
   chapter: ChapterMeta;
@@ -48,49 +50,76 @@ export const App: React.FC = () => {
     loadFigures()
       .then((figs) => setFigures(figs))
       .catch(() => {});
+    hydrateFromNativePreferences()
+      .then((hydrated) => {
+        setProgress(hydrated.progress);
+        setLastScene(hydrated.lastScene);
+        setSettings(hydrated.settings);
+        setBookmarks(hydrated.bookmarks);
+      })
+      .catch(() => {});
   }, []);
 
-  const handleUpdateSettings = (next: ReaderSettings) => {
+  const handleUpdateSettings = useCallback((next: ReaderSettings) => {
     setSettings(next);
     saveSettings(next);
-  };
+  }, []);
 
-  const handleChangeMediaMode = (mode: MediaMode) => {
-    handleUpdateSettings({ ...settings, mediaMode: mode });
-  };
+  const handleChangeMediaMode = useCallback((mode: MediaMode) => {
+    setSettings((prev) => {
+      const next = { ...prev, mediaMode: mode };
+      saveSettings(next);
+      return next;
+    });
+  }, []);
 
-  const handleOpenReader = (chapter: ChapterMeta, sectionIndex: number, stepIndex = 0) => {
-    setSession({ chapter, sectionIndex, stepIndex });
-  };
+  const handleOpenReader = useCallback(
+    (chapter: ChapterMeta, sectionIndex: number, stepIndex = 0) => {
+      setSession({ chapter, sectionIndex, stepIndex });
+    },
+    []
+  );
 
-  const handleCheckpoint = (sectionIndex: number, scriptId: string, stepIndex: number) => {
-    if (!session) return;
-    setProgress(saveCheckpoint(session.chapter.id, sectionIndex, scriptId, stepIndex));
-    const sec = session.chapter.sections[sectionIndex];
-    setLastScene(
-      saveLastScene({
-        chapterId: session.chapter.id,
-        chapterName: session.chapter.name,
-        chapterLabel: session.chapter.label,
-        sectionIndex,
-        sectionName: sec?.name ?? `Section ${sectionIndex + 1}`,
-        stepIndex,
-      })
-    );
-  };
+  const handleCheckpoint = useCallback(
+    (sectionIndex: number, scriptId: string, stepIndex: number, totalSteps: number) => {
+      setSession((cur) => {
+        if (!cur) return cur;
+        setProgress(saveCheckpoint(cur.chapter.id, sectionIndex, scriptId, stepIndex, totalSteps));
+        const sec = cur.chapter.sections[sectionIndex];
+        setLastScene(
+          saveLastScene({
+            chapterId: cur.chapter.id,
+            chapterName: cur.chapter.name,
+            chapterLabel: cur.chapter.label,
+            sectionIndex,
+            sectionName: sec?.name ?? `Section ${sectionIndex + 1}`,
+            scriptId,
+            stepIndex,
+            totalSteps,
+            thumbnailUrl: cur.chapter.bannerUrl || undefined,
+          })
+        );
+        return cur;
+      });
+    },
+    []
+  );
 
-  const handleSectionComplete = (sectionIndex: number) => {
-    if (!session) return;
-    setProgress(markSectionRead(session.chapter.id, sectionIndex));
-  };
+  const handleSectionComplete = useCallback((sectionIndex: number) => {
+    setSession((cur) => {
+      if (!cur) return cur;
+      setProgress(markSectionRead(cur.chapter.id, sectionIndex));
+      return cur;
+    });
+  }, []);
 
-  const handleAddBookmark = (item: Omit<BookmarkItem, 'id' | 'createdAt'>) => {
+  const handleAddBookmark = useCallback((item: Omit<BookmarkItem, 'id' | 'createdAt'>) => {
     setBookmarks(addBookmark(item));
-  };
+  }, []);
 
-  const handleRemoveBookmark = (id: string) => {
+  const handleRemoveBookmark = useCallback((id: string) => {
     setBookmarks(removeBookmark(id));
-  };
+  }, []);
 
   if (loadError) {
     return (
@@ -98,8 +127,8 @@ export const App: React.FC = () => {
         className="app-shell"
         style={{ alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}
       >
-        <h2 style={{ color: 'var(--accent-gold)', marginBottom: 8 }}>Story Data Unavailable</h2>
-        <p style={{ color: 'var(--text-secondary)', fontSize: 13 }}>{loadError}</p>
+        <h2 style={{ color: 'var(--ink-primary)', marginBottom: 8 }}>Story Data Unavailable</h2>
+        <p style={{ color: 'var(--ink-secondary)', fontSize: 13 }}>{loadError}</p>
       </div>
     );
   }
@@ -110,8 +139,8 @@ export const App: React.FC = () => {
         className="app-shell"
         style={{ alignItems: 'center', justifyContent: 'center', gap: 12 }}
       >
-        <div className="brand-dot" style={{ width: 14, height: 14 }} />
-        <div style={{ fontSize: 14, color: 'var(--text-secondary)' }}>
+        <AppLogo size={32} />
+        <div style={{ fontSize: 13, color: 'var(--ink-secondary)' }}>
           Loading offline FGO library...
         </div>
       </div>

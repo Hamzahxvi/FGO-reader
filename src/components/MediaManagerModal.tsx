@@ -110,19 +110,19 @@ export const MediaManagerModal: React.FC<MediaManagerModalProps> = ({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card glass glass-text" data-refract="0.8" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <HardDrive size={17} color="var(--tint)" />
+            <HardDrive size={16} color="var(--ink-primary)" />
             <h3>Offline media cache</h3>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Close">
-            <X size={18} />
+          <button className="lib-icon-btn" onClick={onClose} aria-label="Close">
+            <X size={16} />
           </button>
         </div>
 
         <div className="modal-body">
-          <p style={{ fontSize: 13, color: 'var(--label-2)', margin: 0, lineHeight: 1.5 }}>
+          <p style={{ fontSize: 13, color: 'var(--ink-secondary)', margin: 0, lineHeight: 1.5 }}>
             All FGO story text is bundled offline inside the app. Cache chapter backgrounds,
             character sprites, and BGM locally for full offline playback.
           </p>
@@ -133,7 +133,7 @@ export const MediaManagerModal: React.FC<MediaManagerModalProps> = ({
                 <div className="setting-label">Media playback mode</div>
                 <div className="setting-desc">Control how sprites, backgrounds, and BGM load</div>
               </div>
-              <div className="segmented" style={{ marginTop: 6 }}>
+              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
                 {(
                   [
                     ['online-fallback', 'Cache + Online'],
@@ -143,8 +143,8 @@ export const MediaManagerModal: React.FC<MediaManagerModalProps> = ({
                 ).map(([mode, label]) => (
                   <button
                     key={mode}
-                    aria-selected={mediaMode === mode}
-                    style={{ flex: 1 }}
+                    className={`arc-pill ${mediaMode === mode ? 'active' : ''}`}
+                    style={{ flex: 1, textAlign: 'center' }}
                     onClick={() => onChangeMediaMode(mode)}
                   >
                     {label}

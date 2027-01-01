@@ -38,6 +38,19 @@ export function getBgmUrl(fileName: string, region = 'NA'): string {
   return `${ATLAS_STATIC}/${region}/Audio/Bgm/${fileName}/${fileName}.mp3`;
 }
 
+export function resolveBannerUrl(bannerUrl?: string): string | null {
+  if (!bannerUrl) return null;
+  if (/^https?:\/\//i.test(bannerUrl)) return bannerUrl;
+  if (bannerUrl.startsWith('/')) return `https://assets.fatecafe.com${bannerUrl}`;
+  return `https://assets.fatecafe.com/${bannerUrl}`;
+}
+
+export function toJpFallbackUrl(url: string | null): string | null {
+  if (!url) return null;
+  if (url.includes('/NA/')) return url.replace('/NA/', '/JP/');
+  return null;
+}
+
 function parsePosition(raw?: string): { x: number; y: number } {
   if (!raw) return { x: 0, y: 0 };
   if (raw.includes(',')) {
@@ -235,6 +248,14 @@ export function parseFgoSectionScripts(
       const plain = spansToPlainText(textSpans);
       if (plain.length > 0) {
         const speakerSpans = parseInlineMarkup(currentSpeakerRaw, masterName, masterGender);
+        const snapshot = cloneStage(stage);
+        const hasVisibleChar = Object.values(snapshot.characters).some((c) => c.visible);
+        const hasVisibleScene = Boolean(snapshot.backgroundUrl && snapshot.backgroundId !== '10000');
+        // Never leave the screen stuck black on a visible dialogue line
+        if (snapshot.fadeOpacity > 0 && (hasVisibleChar || hasVisibleScene)) {
+          snapshot.fadeOpacity = 0;
+          snapshot.fadeColor = null;
+        }
         steps.push({
           id: stepId++,
           scriptId: sc.scriptId,
@@ -245,7 +266,7 @@ export function parseFgoSectionScripts(
           speakerSpans,
           textRaw: plain,
           textSpans,
-          stage: cloneStage(stage),
+          stage: snapshot,
         });
       }
       dialogueBuffer = [];
@@ -353,7 +374,7 @@ export function parseFgoSectionScripts(
                 const sid = args[1];
                 if (sid) {
                   stage.backgroundId = sid;
-                  stage.backgroundUrl = getBackgroundUrl(sid, region);
+                  stage.backgroundUrl = sid === '10000' ? null : getBackgroundUrl(sid, region);
                 }
                 break;
               }
@@ -430,10 +451,12 @@ export function parseFgoSectionScripts(
               case 'charaFadein': {
                 const code = args[1];
                 if (code && stage.characters[code]) {
-                  const pos = parsePosition(args[3]);
                   stage.characters[code].visible = true;
-                  stage.characters[code].x = pos.x;
-                  stage.characters[code].y = pos.y;
+                  if (args[3] !== undefined) {
+                    const pos = parsePosition(args[3]);
+                    stage.characters[code].x = pos.x;
+                    stage.characters[code].y = pos.y;
+                  }
                 }
                 break;
               }
@@ -485,12 +508,16 @@ export function parseFgoSectionScripts(
                 }
                 break;
               }
-              case 'fadeout': {
+              case 'fadeout':
+              case 'maskout':
+              case 'wipeout': {
                 stage.fadeColor = args[1] === 'white' ? '#ffffff' : '#000000';
                 stage.fadeOpacity = 1;
                 break;
               }
-              case 'fadein': {
+              case 'fadein':
+              case 'maskin':
+              case 'wipein': {
                 stage.fadeColor = null;
                 stage.fadeOpacity = 0;
                 break;

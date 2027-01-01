@@ -24,17 +24,18 @@ import type {
   ReaderStep,
   TextSpeed,
 } from '../types';
-import { parseFgoSectionScripts } from '../lib/fgoParser';
+import { parseFgoSectionScripts, toJpFallbackUrl } from '../lib/fgoParser';
 import { loadChunk } from '../lib/storyStore';
 import { resolveMediaUrl } from '../lib/mediaCache';
+import { refreshLiquidGlass } from '../lib/refractionSync';
 import { RichText } from './RichText';
 import { MediaManagerModal } from './MediaManagerModal';
-import { SpriteCanvas } from './SpriteCanvas';
+import { SpriteCanvas, preloadImage } from './SpriteCanvas';
 
 const CHARS_PER_SEC: Record<TextSpeed, number> = {
-  slow: 24,
-  normal: 52,
-  fast: 110,
+  slow: 32,
+  normal: 58,
+  fast: 120,
   instant: 0,
 };
 
@@ -47,7 +48,12 @@ interface VisualNovelReaderProps {
   bookmarks: BookmarkItem[];
   onUpdateSettings: (next: ReaderSettings) => void;
   onSelectSection: (sectionIndex: number) => void;
-  onCheckpoint: (sectionIndex: number, scriptId: string, stepIndex: number) => void;
+  onCheckpoint: (
+    sectionIndex: number,
+    scriptId: string,
+    stepIndex: number,
+    totalSteps: number
+  ) => void;
   onSectionComplete: (sectionIndex: number) => void;
   onAddBookmark: (item: Omit<BookmarkItem, 'id' | 'createdAt'>) => void;
   onExit: () => void;
@@ -86,7 +92,12 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const currentBgmRef = useRef<string | null>(null);
 
-  // Load and parse section scripts from bundled offline chunk
+  // Compute Liquid Glass refraction once on mount (never on text ticks or line advances)
+  useEffect(() => {
+    refreshLiquidGlass();
+  }, []);
+
+  // Deterministic cumulative parse from line 0 through the entire section
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -135,7 +146,7 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
     return currentStep.textSpans.reduce((acc, s) => acc + (s.isBreak ? 1 : s.text.length), 0);
   }, [currentStep]);
 
-  // Typewriter reveal
+  // Smooth rAF text reveal (batched cleanly to avoid DOM stutter; instant when speed === 'instant')
   useEffect(() => {
     if (!currentStep || currentStep.kind !== 'dialogue') {
       setRevealedChars(Number.POSITIVE_INFINITY);
@@ -149,14 +160,16 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
     setRevealedChars(0);
     const start = performance.now();
     let rafId = 0;
+    let lastCount = 0;
 
     const tick = (now: number) => {
       const elapsed = (now - start) / 1000;
-      const chars = Math.floor(elapsed * cps);
-      if (chars >= totalChars) {
-        setRevealedChars(totalChars);
-      } else {
+      const chars = Math.min(totalChars, Math.floor(elapsed * cps));
+      if (chars !== lastCount) {
+        lastCount = chars;
         setRevealedChars(chars);
+      }
+      if (chars < totalChars) {
         rafId = requestAnimationFrame(tick);
       }
     };
@@ -164,24 +177,58 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
     return () => cancelAnimationFrame(rafId);
   }, [currentStep, totalChars, settings.speed]);
 
-  // Auto-save checkpoint & section completion
-  useEffect(() => {
-    if (!currentStep) return;
-    onCheckpoint(sectionIndex, currentStep.scriptId, stepIndex);
-    if (steps.length > 0 && stepIndex >= steps.length - 1) {
+  // Persist checkpoint on every line change AND on app background/pause
+  const persistCurrentState = useCallback(() => {
+    if (!currentStep || steps.length === 0) return;
+    onCheckpoint(sectionIndex, currentStep.scriptId, stepIndex, steps.length);
+    if (stepIndex >= steps.length - 1) {
       onSectionComplete(sectionIndex);
     }
-  }, [currentStep, sectionIndex, stepIndex, steps.length]);
+  }, [currentStep, sectionIndex, stepIndex, steps.length, onCheckpoint, onSectionComplete]);
 
-  // Resolve stage background & character sprite URLs
+  useEffect(() => {
+    persistCurrentState();
+  }, [persistCurrentState]);
+
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') {
+        persistCurrentState();
+      }
+    };
+    window.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', persistCurrentState);
+    return () => {
+      window.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', persistCurrentState);
+    };
+  }, [persistCurrentState]);
+
+  // Resolve and preload current background (swap only after loaded so it never flashes black)
   useEffect(() => {
     if (!currentStep) return;
     let cancelled = false;
     const { stage } = currentStep;
 
-    resolveMediaUrl(stage.backgroundUrl, settings.mediaMode).then((resolved) => {
-      if (!cancelled) setBgSrc(resolved);
-    });
+    (async () => {
+      const resolved = await resolveMediaUrl(stage.backgroundUrl, settings.mediaMode);
+      if (cancelled) return;
+      if (!resolved) {
+        setBgSrc(null);
+        return;
+      }
+      const candidates = [resolved, toJpFallbackUrl(resolved)].filter(
+        (u): u is string => Boolean(u)
+      );
+      for (const url of candidates) {
+        const img = await preloadImage(url);
+        if (cancelled) return;
+        if (img) {
+          setBgSrc(url);
+          return;
+        }
+      }
+    })();
 
     const visibleChars = Object.values(stage.characters).filter((c) => c.visible);
     Promise.all(
@@ -196,10 +243,29 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
       setSpriteSrcs(next);
     });
 
+    // Preload next 3 steps' backgrounds and sprites so advancing lines never flashes
+    if (settings.mediaMode !== 'text-only') {
+      const lookahead = steps.slice(stepIndex + 1, stepIndex + 4);
+      for (const upcoming of lookahead) {
+        if (upcoming.stage.backgroundUrl) {
+          resolveMediaUrl(upcoming.stage.backgroundUrl, settings.mediaMode).then((u) => {
+            if (u) preloadImage(u);
+          });
+        }
+        for (const ch of Object.values(upcoming.stage.characters)) {
+          if (ch.visible) {
+            resolveMediaUrl(ch.figureUrl, settings.mediaMode).then((u) => {
+              if (u) preloadImage(u);
+            });
+          }
+        }
+      }
+    }
+
     return () => {
       cancelled = true;
     };
-  }, [currentStep, settings.mediaMode]);
+  }, [currentStep, stepIndex, steps, settings.mediaMode]);
 
   // BGM audio controller
   useEffect(() => {
@@ -340,14 +406,7 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
     <div className="vn-root">
       {/* Full-bleed Visual Novel Stage */}
       <div className="vn-stage" onClick={handleStageTap}>
-        {bgSrc && (
-          <img
-            src={bgSrc}
-            alt=""
-            className="vn-bg-img"
-            onError={() => setBgSrc(null)}
-          />
-        )}
+        {bgSrc && <img src={bgSrc} alt="" className="vn-bg-img" />}
         <div className="vn-bg-vignette" />
 
         {/* Cropped & Expression-Composited Character Sprites */}
@@ -382,16 +441,16 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
           </div>
         )}
 
-        {/* Fade overlay */}
+        {/* Fade overlay (guarded by parser so dialogue with scene/sprites is never stuck black) */}
         {currentStep && currentStep.stage.fadeOpacity > 0 && currentStep.stage.fadeColor && (
           <div
             style={{
               position: 'absolute',
               inset: 0,
               background: currentStep.stage.fadeColor,
-              opacity: currentStep.stage.fadeOpacity * 0.72,
+              opacity: currentStep.stage.fadeOpacity * 0.65,
               pointerEvents: 'none',
-              transition: 'opacity 0.35s ease',
+              transition: 'opacity 0.3s ease',
             }}
           />
         )}
@@ -404,7 +463,7 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: 'var(--label-2)',
+              color: 'var(--ink-secondary)',
               fontSize: 14,
             }}
           >
@@ -426,7 +485,7 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
               gap: 12,
             }}
           >
-            <div style={{ color: 'var(--sys-red)', fontSize: 14 }}>{error}</div>
+            <div style={{ color: 'var(--danger-red)', fontSize: 14 }}>{error}</div>
             <button className="primary-btn" onClick={onExit}>
               Return to library
             </button>
@@ -440,7 +499,7 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
               <button
                 key={opt.index}
                 className="vn-choice-btn glass glass-text"
-                data-refract="0.85"
+                data-refract="0.8"
                 onClick={() => {
                   if (stepIndex < steps.length - 1) setStepIndex((i) => i + 1);
                 }}
@@ -456,11 +515,11 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
       <div className={`vn-hud-top ${uiHidden ? 'hidden' : ''}`} onClick={(e) => e.stopPropagation()}>
         <div
           className="vn-capsule vn-capsule-left glass-clear glass-dim"
-          data-refract="0.8"
+          data-refract="0.75"
           data-refract-blur="10"
         >
           <button className="vn-cap-btn" onClick={onExit} aria-label="Back to library">
-            <ArrowLeft size={17} />
+            <ArrowLeft size={16} />
           </button>
           <button className="vn-cap-title" onClick={() => setShowJump(true)}>
             <span className="ch">{chapter.name}</span>
@@ -472,7 +531,7 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
 
         <div
           className="vn-capsule glass-clear glass-dim"
-          data-refract="0.8"
+          data-refract="0.75"
           data-refract-blur="10"
         >
           <button
@@ -480,7 +539,7 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
             onClick={handleBookmarkClick}
             aria-label="Bookmark line"
           >
-            <Bookmark size={16} fill={isBookmarked ? 'currentColor' : 'none'} />
+            <Bookmark size={15} fill={isBookmarked ? 'currentColor' : 'none'} />
           </button>
           <button
             className="vn-cap-btn"
@@ -490,14 +549,14 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
             }}
             aria-label="Hide UI"
           >
-            <EyeOff size={16} />
+            <EyeOff size={15} />
           </button>
           <button
             className="vn-cap-btn"
             onClick={() => setShowSettings(true)}
             aria-label="Reader settings"
           >
-            <SlidersHorizontal size={16} />
+            <SlidersHorizontal size={15} />
           </button>
         </div>
       </div>
@@ -508,11 +567,11 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
           className="glass glass-text"
           style={{
             position: 'fixed',
-            top: 'max(58px, calc(var(--safe-top) + 48px))',
+            top: 'max(56px, calc(var(--safe-top) + 46px))',
             left: '50%',
             transform: 'translateX(-50%)',
             zIndex: 40,
-            padding: '7px 14px',
+            padding: '6px 14px',
             borderRadius: 999,
             color: '#ffffff',
             fontSize: 12,
@@ -523,14 +582,14 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
         </div>
       )}
 
-      {/* Slim Bottom Liquid Glass Dialogue Bar (Flush to Bottom Edge) */}
+      {/* Strictly Centered, Fixed-Height Liquid Glass Dialogue Box */}
       <div className={`vn-dialogue-dock ${uiHidden ? 'hidden' : ''}`} onClick={handleStageTap}>
         <div
           className="vn-dialogue-bar glass glass-text"
-          data-refract="0.7"
+          data-refract="0.65"
           data-refract-blur="14"
           style={{
-            backgroundColor: `rgba(18, 18, 22, ${Math.min(0.88, Math.max(0.42, settings.boxOpacity))})`,
+            backgroundColor: `rgba(14, 14, 18, ${Math.min(0.88, Math.max(0.45, settings.boxOpacity))})`,
           }}
         >
           <div className="vn-bar-header">
@@ -557,11 +616,11 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
                 className={`vn-micro-btn ${autoPlay ? 'active' : ''}`}
                 onClick={() => setAutoPlay((v) => !v)}
               >
-                {autoPlay ? <Pause size={12} /> : <Play size={12} />}
+                {autoPlay ? <Pause size={11} /> : <Play size={11} />}
                 Auto
               </button>
               <button className="vn-micro-btn" onClick={() => setShowBacklog(true)}>
-                <History size={12} />
+                <History size={11} />
                 Log
               </button>
               <button
@@ -569,14 +628,14 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
                 onClick={() => setShowJump(true)}
                 aria-label="Jump to section"
               >
-                <List size={13} />
+                <List size={12} />
               </button>
               <button
                 className="vn-micro-btn"
                 onClick={() => onUpdateSettings({ ...settings, muted: !settings.muted })}
                 aria-label="Toggle mute"
               >
-                {settings.muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                {settings.muted ? <VolumeX size={12} /> : <Volume2 size={12} />}
               </button>
               <span className="vn-step-count">
                 {steps.length > 0 ? `${stepIndex + 1}/${steps.length}` : '0/0'}
@@ -586,7 +645,7 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
                   className="vn-micro-btn active"
                   onClick={() => onSelectSection(sectionIndex + 1)}
                 >
-                  Next <ChevronRight size={13} />
+                  Next <ChevronRight size={12} />
                 </button>
               ) : (
                 <button
@@ -601,17 +660,19 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
             </div>
           </div>
 
-          <div
-            className="vn-text"
-            style={{ fontSize: `${Math.round(16 * settings.textScale)}px` }}
-          >
-            {currentStep?.kind === 'dialogue' ? (
-              <RichText spans={currentStep.textSpans} visibleChars={revealedChars} />
-            ) : currentStep?.kind === 'choice' ? (
-              <span style={{ color: 'rgba(255, 255, 255, 0.72)' }}>
-                Select a dialogue choice above to continue.
-              </span>
-            ) : null}
+          <div className="vn-text-viewport">
+            <div
+              className="vn-text"
+              style={{ fontSize: `${Math.round(16 * settings.textScale)}px` }}
+            >
+              {currentStep?.kind === 'dialogue' ? (
+                <RichText spans={currentStep.textSpans} visibleChars={revealedChars} />
+              ) : currentStep?.kind === 'choice' ? (
+                <span style={{ color: 'rgba(255, 255, 255, 0.72)' }}>
+                  Select a dialogue choice above to continue.
+                </span>
+              ) : null}
+            </div>
           </div>
         </div>
       </div>
@@ -619,11 +680,11 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
       {/* Backlog Modal */}
       {showBacklog && (
         <div className="modal-backdrop" onClick={() => setShowBacklog(false)}>
-          <div className="modal-card glass glass-text" data-refract="0.8" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Backlog ({stepIndex + 1} lines)</h3>
-              <button className="icon-btn" onClick={() => setShowBacklog(false)} aria-label="Close">
-                <X size={18} />
+              <button className="lib-icon-btn" onClick={() => setShowBacklog(false)} aria-label="Close">
+                <X size={16} />
               </button>
             </div>
             <div className="modal-body">
@@ -643,14 +704,14 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
                         justifyContent: 'space-between',
                         fontSize: 12,
                         fontWeight: 600,
-                        color: idx === stepIndex ? 'var(--tint)' : 'var(--label-2)',
+                        color: idx === stepIndex ? 'var(--ink-primary)' : 'var(--ink-secondary)',
                         marginBottom: 3,
                       }}
                     >
                       <span>{st.speaker || (st.kind === 'choice' ? 'Choice' : 'Narration')}</span>
                       <span className="tnum">#{idx + 1}</span>
                     </div>
-                    <div style={{ fontSize: 13, color: 'var(--label)', lineHeight: 1.48 }}>
+                    <div style={{ fontSize: 13, color: 'var(--ink-primary)', lineHeight: 1.48 }}>
                       {st.textRaw}
                     </div>
                   </button>
@@ -664,11 +725,11 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
       {/* Section Jump Modal */}
       {showJump && (
         <div className="modal-backdrop" onClick={() => setShowJump(false)}>
-          <div className="modal-card glass glass-text" data-refract="0.8" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Jump to section</h3>
-              <button className="icon-btn" onClick={() => setShowJump(false)} aria-label="Close">
-                <X size={18} />
+              <button className="lib-icon-btn" onClick={() => setShowJump(false)} aria-label="Close">
+                <X size={16} />
               </button>
             </div>
             <div className="modal-body">
@@ -682,11 +743,11 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
                       onSelectSection(idx);
                     }}
                   >
-                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--label)' }}>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-primary)' }}>
                       {idx + 1}. {sec.name}
                     </div>
                     {sec.spotName && (
-                      <div style={{ fontSize: 12, color: 'var(--label-2)', marginTop: 2 }}>
+                      <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 2 }}>
                         {sec.spotName} · {sec.scripts.length} script{sec.scripts.length === 1 ? '' : 's'}
                       </div>
                     )}
@@ -698,14 +759,14 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
         </div>
       )}
 
-      {/* Settings Modal (Orientation toggle removed — landscape locked) */}
+      {/* Settings Modal */}
       {showSettings && (
         <div className="modal-backdrop" onClick={() => setShowSettings(false)}>
-          <div className="modal-card glass glass-text" data-refract="0.8" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Reader settings</h3>
-              <button className="icon-btn" onClick={() => setShowSettings(false)} aria-label="Close">
-                <X size={18} />
+              <button className="lib-icon-btn" onClick={() => setShowSettings(false)} aria-label="Close">
+                <X size={16} />
               </button>
             </div>
             <div className="modal-body">
@@ -734,11 +795,11 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
                     <div className="setting-label">
                       Dialogue tint ({Math.round(settings.boxOpacity * 100)}%)
                     </div>
-                    <div className="setting-desc">Dark luminance tint for readability</div>
+                    <div className="setting-desc">Dark tint for contrast over bright scenes</div>
                   </div>
                   <input
                     type="range"
-                    min={0.42}
+                    min={0.45}
                     max={0.88}
                     step={0.04}
                     value={settings.boxOpacity}
@@ -751,19 +812,18 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
                 <div className="setting-row">
                   <div>
                     <div className="setting-label">Text speed</div>
-                    <div className="setting-desc">Typewriter reveal speed</div>
+                    <div className="setting-desc">Smooth reveal speed (Instant / Fast / Normal)</div>
                   </div>
                   <select
                     className="lg-select"
-                    value={settings.speed}
+                    value={settings.speed === 'slow' ? 'normal' : settings.speed}
                     onChange={(e) =>
                       onUpdateSettings({ ...settings, speed: e.target.value as TextSpeed })
                     }
                   >
-                    <option value="slow">Slow</option>
-                    <option value="normal">Normal</option>
-                    <option value="fast">Fast</option>
                     <option value="instant">Instant</option>
+                    <option value="fast">Fast</option>
+                    <option value="normal">Normal</option>
                   </select>
                 </div>
 
@@ -808,13 +868,14 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
                     <div className="setting-desc">Mode: {settings.mediaMode}</div>
                   </div>
                   <button
-                    className="glass-chip-btn tinted"
+                    className="primary-btn"
+                    style={{ height: 32, padding: '0 12px', fontSize: 12 }}
                     onClick={() => {
                       setShowSettings(false);
                       setShowMediaMgr(true);
                     }}
                   >
-                    <HardDrive size={14} /> Manage
+                    <HardDrive size={13} /> Manage
                   </button>
                 </div>
               </div>

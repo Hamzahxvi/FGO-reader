@@ -8,40 +8,31 @@ declare global {
   }
 }
 
-let observerStarted = false;
-let pendingFrame = 0;
+let resizeListenerAttached = false;
+let resizeTimer = 0;
 
-export function scheduleRefractionRefresh(): void {
-  if (pendingFrame) return;
-  pendingFrame = window.requestAnimationFrame(() => {
-    pendingFrame = 0;
+/**
+ * Explicitly refreshes Liquid Glass refraction only when glass chrome mounts
+ * or the window resizes — never on dialogue text ticks or line advances.
+ */
+export function refreshLiquidGlass(): void {
+  window.requestAnimationFrame(() => {
     window.LiquidGlassRefraction?.refresh();
   });
 }
 
-/**
- * Watches DOM additions/removals so dynamically mounted React [data-refract]
- * elements (modals, floating capsules, reader HUD) always receive live Liquid
- * Glass rim refraction in Android WebView / Chromium.
- */
 export function initRefractionObserver(): void {
-  if (observerStarted || typeof MutationObserver === 'undefined') return;
-  observerStarted = true;
+  if (resizeListenerAttached) return;
+  resizeListenerAttached = true;
 
-  const observer = new MutationObserver((mutations) => {
-    for (const m of mutations) {
-      if (m.addedNodes.length > 0) {
-        scheduleRefractionRefresh();
-        return;
-      }
-    }
-  });
+  window.addEventListener(
+    'resize',
+    () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(refreshLiquidGlass, 180);
+    },
+    { passive: true }
+  );
 
-  observer.observe(document.body, {
-    childList: true,
-    subtree: true,
-  });
-
-  window.addEventListener('resize', scheduleRefractionRefresh, { passive: true });
-  scheduleRefractionRefresh();
+  refreshLiquidGlass();
 }

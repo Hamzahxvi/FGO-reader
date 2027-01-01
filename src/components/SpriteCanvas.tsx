@@ -1,8 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { FigureMeta } from '../types';
+import { toJpFallbackUrl } from '../lib/fgoParser';
 
 const STANDARD_SHEET_SIZE = 1024;
 const STANDARD_FACE_SIZE = 256;
+
+// Module-level image cache so sprite swaps & expression changes draw in 0ms without flashing
+const loadedImageCache = new Map<string, HTMLImageElement>();
+
+export function preloadImage(url: string | null): Promise<HTMLImageElement | null> {
+  if (!url) return Promise.resolve(null);
+  const cached = loadedImageCache.get(url);
+  if (cached && cached.complete && cached.naturalWidth > 0) {
+    return Promise.resolve(cached);
+  }
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      loadedImageCache.set(url, img);
+      resolve(img);
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
 
 interface SpriteCanvasProps {
   src: string;
@@ -21,13 +43,6 @@ function getFaceDimensions(meta?: FigureMeta): { width: number; height: number }
   return { width: size, height: size };
 }
 
-/**
- * Computes the standing body crop height from an Atlas Academy CharaFigure sheet.
- * Matches fatecafe.com/leitor (`parseScript.js` Ie/R0):
- * - Standard 1024-wide sheets store the body in the top 1024x768 region and the
- *   first row of 256x256 expression tiles at y=768..1024 (with additional rows below 1024).
- * - Non-256 face sheets store the body in the top 1024x1024 region and face pages starting at y=1024.
- */
 function getBodyCropHeight(
   naturalWidth: number,
   naturalHeight: number,
@@ -46,10 +61,6 @@ function getBodyCropHeight(
   return { baseHeight, bodyHeight: baseHeight };
 }
 
-/**
- * Computes the source rectangle in `{figureId}_merged.png` for a 1-indexed FGO
- * expression face (`[charaFace code N]`) and its destination `(faceX, faceY)` on the body.
- */
 function getFaceCompositeRect(
   meta: FigureMeta | undefined,
   face: number,
@@ -99,41 +110,49 @@ export const SpriteCanvas: React.FC<SpriteCanvasProps> = ({
   className,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(null);
+  const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(() => {
+    const c = loadedImageCache.get(src);
+    return c && c.complete && c.naturalWidth > 0 ? c : null;
+  });
   const [failed, setFailed] = useState(false);
 
-  // Load sprite sheet image (falling back to non-merged PNG if merged fails)
   useEffect(() => {
     let cancelled = false;
     setFailed(false);
-    setLoadedImg(null);
 
-    const img = new Image();
-    img.decoding = 'async';
+    const cached = loadedImageCache.get(src);
+    if (cached && cached.complete && cached.naturalWidth > 0) {
+      setLoadedImg(cached);
+      return;
+    }
 
-    let triedFallback = false;
-    img.onload = () => {
-      if (!cancelled) setLoadedImg(img);
-    };
-    img.onerror = () => {
-      if (cancelled) return;
-      if (!triedFallback && fallbackSrc && fallbackSrc !== src) {
-        triedFallback = true;
-        img.src = fallbackSrc;
-      } else {
-        setFailed(true);
+    const candidates = Array.from(
+      new Set(
+        [src, toJpFallbackUrl(src), fallbackSrc, toJpFallbackUrl(fallbackSrc ?? null)].filter(
+          (u): u is string => Boolean(u)
+        )
+      )
+    );
+
+    (async () => {
+      for (const url of candidates) {
+        if (cancelled) return;
+        const img = await preloadImage(url);
+        if (cancelled) return;
+        if (img) {
+          loadedImageCache.set(src, img);
+          setLoadedImg(img);
+          return;
+        }
       }
-    };
-    img.src = src;
+      if (!cancelled) setFailed(true);
+    })();
 
     return () => {
       cancelled = true;
-      img.onload = null;
-      img.onerror = null;
     };
   }, [src, fallbackSrc]);
 
-  // Composite cropped body + active expression face tile onto canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !loadedImg) return;
@@ -152,11 +171,8 @@ export const SpriteCanvas: React.FC<SpriteCanvasProps> = ({
     if (!ctx) return;
 
     ctx.clearRect(0, 0, nw, bodyHeight);
-
-    // 1. Draw ONLY the standing body region (never the expression grid below)
     ctx.drawImage(loadedImg, 0, 0, nw, bodyHeight, 0, 0, nw, bodyHeight);
 
-    // 2. Composite the active expression face tile at (faceX, faceY)
     const faceRect = getFaceCompositeRect(meta, face, baseHeight, nh);
     if (faceRect) {
       ctx.drawImage(
@@ -182,7 +198,7 @@ export const SpriteCanvas: React.FC<SpriteCanvasProps> = ({
       className={className}
       style={{
         opacity: loadedImg ? 1 : 0,
-        transition: 'opacity 0.18s ease',
+        transition: 'opacity 0.14s ease',
       }}
     />
   );

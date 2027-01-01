@@ -259,3 +259,77 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/**
+ * Resolves a story cover/banner thumbnail from local cache if available,
+ * otherwise fetches & caches it silently in the background for offline reuse.
+ */
+export async function resolveAndCacheThumbnail(remoteUrl: string | null): Promise<string | null> {
+  if (!remoteUrl) return null;
+  const cached = resolvedUriMemoryCache.get(remoteUrl);
+  if (cached) return cached;
+
+  if (!Capacitor.isNativePlatform() && 'caches' in window) {
+    try {
+      const cache = await caches.open(WEB_CACHE_NAME);
+      const match = await cache.match(remoteUrl);
+      if (match) {
+        const objUrl = URL.createObjectURL(await match.blob());
+        resolvedUriMemoryCache.set(remoteUrl, objUrl);
+        return objUrl;
+      }
+      // Background cache populate without blocking initial render
+      fetch(remoteUrl)
+        .then((res) => {
+          if (res.ok) cache.put(remoteUrl, res.clone()).catch(() => {});
+        })
+        .catch(() => {});
+    } catch {
+      // ignore
+    }
+    return remoteUrl;
+  }
+
+  // Native Android: check Filesystem cache first, otherwise return remoteUrl and cache in background
+  const idx = loadIndex();
+  const entry = idx.assets[remoteUrl];
+  if (entry) {
+    try {
+      const { uri } = await Filesystem.getUri({
+        directory: Directory.Data,
+        path: `${MEDIA_DIR}/${entry.fileName}`,
+      });
+      const converted = Capacitor.convertFileSrc(uri);
+      resolvedUriMemoryCache.set(remoteUrl, converted);
+      return converted;
+    } catch {
+      // fall through
+    }
+  }
+
+  fetch(remoteUrl)
+    .then(async (res) => {
+      if (!res.ok) return;
+      const buf = await res.arrayBuffer();
+      const fileName = urlToFileName(remoteUrl);
+      await Filesystem.mkdir({ directory: Directory.Data, path: MEDIA_DIR, recursive: true }).catch(
+        () => {}
+      );
+      await Filesystem.writeFile({
+        directory: Directory.Data,
+        path: `${MEDIA_DIR}/${fileName}`,
+        data: arrayBufferToBase64(buf),
+      });
+      const curIdx = loadIndex();
+      curIdx.assets[remoteUrl] = {
+        url: remoteUrl,
+        fileName,
+        bytes: buf.byteLength,
+        cachedAt: Date.now(),
+      };
+      saveIndex(curIdx);
+    })
+    .catch(() => {});
+
+  return remoteUrl;
+}
