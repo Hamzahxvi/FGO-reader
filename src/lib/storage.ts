@@ -28,7 +28,7 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
     name: 'Mash Kyrielight',
     figureId: 8001000,
     servantId: 800100,
-    faceUrl: 'https://static.atlasacademy.io/JP/Faces/f_8001000.png',
+    faceUrl: './thumbs/faces/800100.jpg',
     region: 'NA',
   },
   homeBackgroundId: '10400',

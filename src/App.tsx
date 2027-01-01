@@ -11,7 +11,6 @@ import type {
   StoryCatalog,
 } from './types';
 import { loadCatalog, loadFigures } from './lib/storyStore';
-import { warmLibraryThumbnails } from './lib/imageCache';
 import {
   addBookmark,
   hydrateFromNativePreferences,
@@ -47,10 +46,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     loadCatalog()
-      .then((cat) => {
-        setCatalog(cat);
-        warmLibraryThumbnails(cat);
-      })
+      .then((cat) => setCatalog(cat))
       .catch((err) => setLoadError(String(err)));
     loadFigures()
       .then((figs) => setFigures(figs))

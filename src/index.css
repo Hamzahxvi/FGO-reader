@@ -262,13 +262,17 @@ button {
 }
 
 .term-char-canvas {
-  max-height: 104%;
-  max-width: 100%;
+  height: 112%;
   width: auto;
-  height: auto;
-  object-fit: contain;
+  max-width: none;
   display: block;
+  transform: translateY(4%);
   filter: drop-shadow(0 10px 28px rgba(0, 0, 0, 0.55));
+}
+
+.term-char-container.interlude-stage .term-char-canvas {
+  height: 102%;
+  transform: translateY(-10%);
 }
 
 .term-switch-char-btn {
@@ -293,18 +297,18 @@ button {
   transform: scale(0.95);
 }
 
-/* Interlude Master-Detail Floating Glass Card on Left Stage */
+/* Interlude Master-Detail Floating Glass Card on Left Stage (compact max 36% height) */
 .term-interlude-card {
   position: relative;
   z-index: 6;
   width: 100%;
-  max-height: 56%;
+  max-height: 36%;
   border-radius: 16px;
-  padding: 10px 12px;
-  background-color: rgba(16, 16, 22, 0.72) !important;
+  padding: 8px 11px;
+  background-color: rgba(16, 16, 22, 0.76) !important;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   overflow: hidden;
 }
 
@@ -313,10 +317,11 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .term-interlude-name {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   color: #ffffff;
   white-space: nowrap;
@@ -325,15 +330,20 @@ button {
 }
 
 .term-interlude-sub {
-  font-size: 11.5px;
+  font-size: 11px;
   color: rgba(255, 255, 255, 0.68);
 }
 
 .term-interlude-list {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 .term-interlude-row {
@@ -602,24 +612,34 @@ button {
 }
 
 /* Interludes Square Servant Portrait Grid */
-.term-servant-grid {
-  flex: 1;
+.term-servant-grid-scroll {
+  flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
+  padding: 2px 4px 10px 0;
+}
+
+.term-servant-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  grid-auto-rows: max-content;
   align-content: start;
-  gap: 8px;
-  padding: 2px 2px 8px 0;
+  gap: 10px;
 }
 
 .term-servant-tile {
   position: relative;
+  display: block;
+  width: 100%;
   aspect-ratio: 1 / 1;
+  height: auto;
+  flex-shrink: 0;
   border-radius: 12px;
   overflow: hidden;
-  background: rgba(18, 18, 24, 0.7);
+  background: rgba(18, 18, 24, 0.72);
   border: 0.5px solid rgba(255, 255, 255, 0.16);
   transition: transform 0.12s ease, border-color 0.14s ease;
 }
@@ -633,10 +653,19 @@ button {
   box-shadow: 0 0 14px rgba(255, 255, 255, 0.35);
 }
 
+.servant-square-box {
+  position: relative;
+  width: 100%;
+  padding-top: 100%;
+}
+
 .servant-face-img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top center;
   display: block;
 }
 

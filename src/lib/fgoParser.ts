@@ -40,6 +40,7 @@ export function getBgmUrl(fileName: string, region = 'NA'): string {
 
 export function resolveBannerUrl(bannerUrl?: string): string | null {
   if (!bannerUrl) return null;
+  if (bannerUrl.startsWith('./')) return bannerUrl;
   if (/^https?:\/\//i.test(bannerUrl)) return bannerUrl;
   if (bannerUrl.startsWith('/')) return `https://assets.fatecafe.com${bannerUrl}`;
   return `https://assets.fatecafe.com/${bannerUrl}`;

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { getCachedImageUrlSync, resolveAndPreloadImage } from '../lib/imageCache';
 import { AppLogo } from './AppLogo';
 
@@ -15,11 +15,12 @@ export const StoryCover: React.FC<StoryCoverProps> = ({
   className,
   fallbackSize = 28,
 }) => {
-  const [src, setSrc] = useState<string | null>(() => getCachedImageUrlSync(bannerUrl));
+  const initialSync = getCachedImageUrlSync(bannerUrl);
+  const [src, setSrc] = useState<string | null>(initialSync);
   const [failed, setFailed] = useState(false);
+  const holderRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
     const syncHit = getCachedImageUrlSync(bannerUrl);
     if (syncHit) {
       setSrc(syncHit);
@@ -27,36 +28,59 @@ export const StoryCover: React.FC<StoryCoverProps> = ({
       return;
     }
 
+    setSrc(null);
     setFailed(false);
-    resolveAndPreloadImage(bannerUrl).then((uri) => {
-      if (cancelled) return;
-      if (uri) {
-        setSrc(uri);
-      } else {
-        setFailed(true);
-      }
-    });
+    if (!bannerUrl) return;
 
+    let cancelled = false;
+    const loadRemote = () => {
+      resolveAndPreloadImage(bannerUrl).then((uri) => {
+        if (cancelled) return;
+        if (uri) setSrc(uri);
+        else setFailed(true);
+      });
+    };
+
+    const el = holderRef.current;
+    if (el && typeof IntersectionObserver !== 'undefined') {
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            io.disconnect();
+            loadRemote();
+          }
+        },
+        { rootMargin: '140px' }
+      );
+      io.observe(el);
+      return () => {
+        cancelled = true;
+        io.disconnect();
+      };
+    }
+
+    loadRemote();
     return () => {
       cancelled = true;
     };
   }, [bannerUrl]);
 
-  if (!src || failed) {
+  if (src && !failed) {
     return (
-      <div className={`cover-fallback ${className ?? ''}`} aria-hidden="true">
-        <AppLogo size={fallbackSize} />
-      </div>
+      <img
+        src={src}
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        className={className}
+        onError={() => setFailed(true)}
+      />
     );
   }
 
   return (
-    <img
-      src={src}
-      alt={alt}
-      decoding="async"
-      className={className}
-      onError={() => setFailed(true)}
-    />
+    <div ref={holderRef} className={`cover-fallback ${className ?? ''}`} aria-hidden="true">
+      <AppLogo size={fallbackSize} />
+    </div>
   );
 };

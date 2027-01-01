@@ -352,7 +352,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       <div className="term-workspace">
         {/* LEFT STAGE (~41%): Character Stage / Interlude Servant Showcase */}
         <section className="term-left-stage">
-          <div className="term-char-container">
+          <div className={`term-char-container ${tab === 'interludes' ? 'interlude-stage' : ''}`}>
             <SpriteCanvas
               key={`${stageCharacter.figureId}-${stageCharacter.src}`}
               src={stageCharacter.src}
@@ -372,7 +372,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   <div className="term-interlude-name">{selectedServant.name}</div>
                   <div className="term-interlude-sub">{selectedServant.label}</div>
                 </div>
-                <span className="term-banner-badge">
+                <span className="section-status-pill">
                   {progress.fgo[selectedServant.id]?.read.length ?? 0}/
                   {selectedServant.sections.length}
                 </span>
@@ -502,38 +502,42 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
               ))}
             </div>
 
-            <div className="term-servant-grid">
-              {filteredInterludes.map((svt) => {
-                const isSelected = selectedServant?.id === svt.id;
-                const readCnt = progress.fgo[svt.id]?.read.length ?? 0;
-                const done = svt.sections.length > 0 && readCnt >= svt.sections.length;
-                return (
-                  <button
-                    key={svt.id}
-                    className={`term-servant-tile ${isSelected ? 'selected' : ''}`}
-                    onClick={() => setSelectedServantId(svt.id)}
-                    title={svt.name}
-                  >
-                    <StoryCover
-                      bannerUrl={svt.bannerUrl}
-                      alt={svt.name}
-                      className="servant-face-img"
-                      fallbackSize={22}
-                    />
-                    {done && (
-                      <span className="servant-done-dot" aria-label="Completed">
-                        <CheckCircle2 size={11} />
-                      </span>
-                    )}
-                    <span className="servant-tile-label">{svt.name}</span>
-                  </button>
-                );
-              })}
-              {filteredInterludes.length === 0 && (
-                <div className="term-empty" style={{ gridColumn: '1 / -1' }}>
-                  No matching Servants found.
-                </div>
-              )}
+            <div className="term-servant-grid-scroll">
+              <div className="term-servant-grid">
+                {filteredInterludes.map((svt) => {
+                  const isSelected = selectedServant?.id === svt.id;
+                  const readCnt = progress.fgo[svt.id]?.read.length ?? 0;
+                  const done = svt.sections.length > 0 && readCnt >= svt.sections.length;
+                  return (
+                    <button
+                      key={svt.id}
+                      className={`term-servant-tile ${isSelected ? 'selected' : ''}`}
+                      onClick={() => setSelectedServantId(svt.id)}
+                      title={svt.name}
+                    >
+                      <div className="servant-square-box">
+                        <StoryCover
+                          bannerUrl={svt.bannerUrl}
+                          alt={svt.name}
+                          className="servant-face-img"
+                          fallbackSize={22}
+                        />
+                        {done && (
+                          <span className="servant-done-dot" aria-label="Completed">
+                            <CheckCircle2 size={11} />
+                          </span>
+                        )}
+                        <span className="servant-tile-label">{svt.name}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+                {filteredInterludes.length === 0 && (
+                  <div className="term-empty" style={{ gridColumn: '1 / -1' }}>
+                    No matching Servants found.
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
