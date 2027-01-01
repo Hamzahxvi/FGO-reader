@@ -110,13 +110,13 @@ export const MediaManagerModal: React.FC<MediaManagerModalProps> = ({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card glass glass-text" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <HardDrive size={16} color="var(--ink-primary)" />
             <h3>Offline media cache</h3>
           </div>
-          <button className="lib-icon-btn" onClick={onClose} aria-label="Close">
+          <button className="glass-icon-btn" onClick={onClose} aria-label="Close">
             <X size={16} />
           </button>
         </div>

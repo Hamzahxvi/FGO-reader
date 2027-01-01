@@ -3,6 +3,7 @@ import type {
   BookmarkItem,
   ChapterMeta,
   FigureMeta,
+  HomeCharacter,
   LastScene,
   MediaMode,
   ProgressStore,
@@ -10,6 +11,7 @@ import type {
   StoryCatalog,
 } from './types';
 import { loadCatalog, loadFigures } from './lib/storyStore';
+import { warmLibraryThumbnails } from './lib/imageCache';
 import {
   addBookmark,
   hydrateFromNativePreferences,
@@ -45,7 +47,10 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     loadCatalog()
-      .then((cat) => setCatalog(cat))
+      .then((cat) => {
+        setCatalog(cat);
+        warmLibraryThumbnails(cat);
+      })
       .catch((err) => setLoadError(String(err)));
     loadFigures()
       .then((figs) => setFigures(figs))
@@ -68,6 +73,22 @@ export const App: React.FC = () => {
   const handleChangeMediaMode = useCallback((mode: MediaMode) => {
     setSettings((prev) => {
       const next = { ...prev, mediaMode: mode };
+      saveSettings(next);
+      return next;
+    });
+  }, []);
+
+  const handleSelectHomeCharacter = useCallback((homeCharacter: HomeCharacter) => {
+    setSettings((prev) => {
+      const next = { ...prev, homeCharacter };
+      saveSettings(next);
+      return next;
+    });
+  }, []);
+
+  const handleSelectHomeBackground = useCallback((homeBackgroundId: string) => {
+    setSettings((prev) => {
+      const next = { ...prev, homeBackgroundId };
       saveSettings(next);
       return next;
     });
@@ -172,11 +193,16 @@ export const App: React.FC = () => {
   return (
     <LibraryView
       catalog={catalog}
+      figures={figures}
       progress={progress}
       lastScene={lastScene}
       bookmarks={bookmarks}
       mediaMode={settings.mediaMode}
+      homeCharacter={settings.homeCharacter}
+      homeBackgroundId={settings.homeBackgroundId}
       onChangeMediaMode={handleChangeMediaMode}
+      onSelectHomeCharacter={handleSelectHomeCharacter}
+      onSelectHomeBackground={handleSelectHomeBackground}
       onOpenReader={handleOpenReader}
       onRemoveBookmark={handleRemoveBookmark}
     />

@@ -23,6 +23,15 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   muted: false,
   mediaMode: 'online-fallback',
   autoPlaySeconds: 3.2,
+  homeCharacter: {
+    id: 'mash',
+    name: 'Mash Kyrielight',
+    figureId: 8001000,
+    servantId: 800100,
+    faceUrl: 'https://static.atlasacademy.io/JP/Faces/f_8001000.png',
+    region: 'NA',
+  },
+  homeBackgroundId: '10400',
 };
 
 function readJson<T>(key: string, fallback: T): T {

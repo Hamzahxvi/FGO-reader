@@ -1,29 +1,42 @@
 import React, { useEffect, useState } from 'react';
-import { resolveBannerUrl, toJpFallbackUrl } from '../lib/fgoParser';
-import { resolveAndCacheThumbnail } from '../lib/mediaCache';
+import { getCachedImageUrlSync, resolveAndPreloadImage } from '../lib/imageCache';
 import { AppLogo } from './AppLogo';
 
 interface StoryCoverProps {
   bannerUrl?: string;
   alt: string;
   className?: string;
+  fallbackSize?: number;
 }
 
-export const StoryCover: React.FC<StoryCoverProps> = ({ bannerUrl, alt, className }) => {
-  const [src, setSrc] = useState<string | null>(null);
+export const StoryCover: React.FC<StoryCoverProps> = ({
+  bannerUrl,
+  alt,
+  className,
+  fallbackSize = 28,
+}) => {
+  const [src, setSrc] = useState<string | null>(() => getCachedImageUrlSync(bannerUrl));
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setFailed(false);
-    const resolved = resolveBannerUrl(bannerUrl);
-    if (!resolved) {
-      setSrc(null);
+    const syncHit = getCachedImageUrlSync(bannerUrl);
+    if (syncHit) {
+      setSrc(syncHit);
+      setFailed(false);
       return;
     }
-    resolveAndCacheThumbnail(resolved).then((uri) => {
-      if (!cancelled) setSrc(uri);
+
+    setFailed(false);
+    resolveAndPreloadImage(bannerUrl).then((uri) => {
+      if (cancelled) return;
+      if (uri) {
+        setSrc(uri);
+      } else {
+        setFailed(true);
+      }
     });
+
     return () => {
       cancelled = true;
     };
@@ -32,7 +45,7 @@ export const StoryCover: React.FC<StoryCoverProps> = ({ bannerUrl, alt, classNam
   if (!src || failed) {
     return (
       <div className={`cover-fallback ${className ?? ''}`} aria-hidden="true">
-        <AppLogo size={34} />
+        <AppLogo size={fallbackSize} />
       </div>
     );
   }
@@ -41,19 +54,9 @@ export const StoryCover: React.FC<StoryCoverProps> = ({ bannerUrl, alt, classNam
     <img
       src={src}
       alt={alt}
-      loading="lazy"
       decoding="async"
       className={className}
-      onError={(e) => {
-        const el = e.currentTarget;
-        const jp = toJpFallbackUrl(src);
-        if (el.dataset.triedJp !== '1' && jp && jp !== src) {
-          el.dataset.triedJp = '1';
-          el.src = jp;
-        } else {
-          setFailed(true);
-        }
-      }}
+      onError={() => setFailed(true)}
     />
   );
 };

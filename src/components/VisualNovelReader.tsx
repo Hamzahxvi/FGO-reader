@@ -680,7 +680,7 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
       {/* Backlog Modal */}
       {showBacklog && (
         <div className="modal-backdrop" onClick={() => setShowBacklog(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-card glass glass-text" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Backlog ({stepIndex + 1} lines)</h3>
               <button className="lib-icon-btn" onClick={() => setShowBacklog(false)} aria-label="Close">
@@ -725,7 +725,7 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
       {/* Section Jump Modal */}
       {showJump && (
         <div className="modal-backdrop" onClick={() => setShowJump(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-card glass glass-text" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Jump to section</h3>
               <button className="lib-icon-btn" onClick={() => setShowJump(false)} aria-label="Close">
@@ -762,7 +762,7 @@ export const VisualNovelReader: React.FC<VisualNovelReaderProps> = ({
       {/* Settings Modal */}
       {showSettings && (
         <div className="modal-backdrop" onClick={() => setShowSettings(false)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-card glass glass-text" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Reader settings</h3>
               <button className="lib-icon-btn" onClick={() => setShowSettings(false)} aria-label="Close">

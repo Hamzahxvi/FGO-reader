@@ -152,6 +152,15 @@ export interface BookmarkItem {
 export type TextSpeed = 'slow' | 'normal' | 'fast' | 'instant';
 export type MediaMode = 'cached-only' | 'online-fallback' | 'text-only';
 
+export interface HomeCharacter {
+  id: string;
+  name: string;
+  figureId: number;
+  servantId?: number;
+  faceUrl?: string;
+  region?: 'NA' | 'JP';
+}
+
 export interface ReaderSettings {
   textScale: number; // 0.75 .. 1.5
   boxOpacity: number; // 0.4 .. 0.92
@@ -162,4 +171,6 @@ export interface ReaderSettings {
   muted: boolean;
   mediaMode: MediaMode;
   autoPlaySeconds: number;
+  homeCharacter: HomeCharacter;
+  homeBackgroundId: string;
 }
