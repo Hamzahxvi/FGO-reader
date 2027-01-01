@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Bookmark,
-  BookOpen,
   CheckCircle2,
   ChevronRight,
   Download,
@@ -46,6 +45,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   onRemoveBookmark,
 }) => {
   const [tab, setTab] = useState<LibraryTab>('main');
+  const [selectedArcId, setSelectedArcId] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [selectedChapter, setSelectedChapter] = useState<ChapterMeta | null>(null);
   const [mediaModalChapter, setMediaModalChapter] = useState<ChapterMeta | null | undefined>(
@@ -62,6 +62,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     const q = query.trim().toLowerCase();
     return catalog.chapters.filter((ch) => {
       if (tab !== 'bookmarks' && ch.category !== tab) return false;
+      if (tab === 'main' && selectedArcId !== 'all' && ch.arcId !== selectedArcId) return false;
       if (!q) return true;
       return (
         ch.name.toLowerCase().includes(q) ||
@@ -69,109 +70,164 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         ch.label.toLowerCase().includes(q)
       );
     });
-  }, [catalog.chapters, tab, query]);
+  }, [catalog.chapters, tab, selectedArcId, query]);
 
-  const groupedMain = useMemo(() => {
-    if (tab !== 'main') return [];
-    const groups: Array<{ id: string; name: string; chapters: ChapterMeta[] }> = [];
-    for (const arc of catalog.arcs) {
-      const list = filteredChapters.filter((c) => c.arcId === arc.id);
-      if (list.length > 0) {
-        groups.push({ id: arc.id, name: arc.name, chapters: list });
+  const mainArcCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const ch of catalog.chapters) {
+      if (ch.category === 'main') {
+        counts[ch.arcId] = (counts[ch.arcId] ?? 0) + 1;
       }
     }
-    return groups;
-  }, [catalog.arcs, filteredChapters, tab]);
+    return counts;
+  }, [catalog.chapters]);
 
-  // Chapter section list view
+  // Landscape Chapter Section View (Two-Column: Left Chapter Summary, Right Inset Section List)
   if (selectedChapter) {
     const chProg = progress.fgo[selectedChapter.id];
     const readSet = new Set(chProg?.read ?? []);
+    const total = selectedChapter.sections.length;
+    const pct = total ? Math.round((readSet.size / total) * 100) : 0;
     const cached = isChapterCached(selectedChapter.id);
 
     return (
       <div className="app-shell">
-        <div className="top-bar">
-          <div className="top-bar-title">
-            <button
-              className="icon-btn"
-              onClick={() => setSelectedChapter(null)}
-              aria-label="Back to library"
-            >
-              <ArrowLeft size={18} />
-            </button>
-            <div style={{ minWidth: 0 }}>
+        <div className="lib-header-wrap">
+          <div className="lib-header glass glass-text" data-refract="0.8">
+            <div className="lib-brand">
+              <button
+                className="icon-btn"
+                onClick={() => setSelectedChapter(null)}
+                aria-label="Back to library"
+              >
+                <ArrowLeft size={18} />
+              </button>
               <h1>{selectedChapter.name}</h1>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                {selectedChapter.sections.length} sections · {readSet.size} read
-              </div>
+              <span className="lib-brand-sub tnum">
+                {readSet.size} of {total} sections read
+              </span>
+            </div>
+
+            <div className="lib-header-right">
+              <button
+                className={`glass-chip-btn ${cached ? 'tinted' : ''}`}
+                onClick={() => setMediaModalChapter(selectedChapter)}
+              >
+                <Download size={14} />
+                {cached ? 'Media cached' : 'Offline media'}
+              </button>
             </div>
           </div>
-
-          <button
-            className={`icon-btn ${cached ? 'active' : ''}`}
-            onClick={() => setMediaModalChapter(selectedChapter)}
-          >
-            <Download size={15} />
-            Media
-          </button>
         </div>
 
-        <div className="scroll-area">
-          {chProg?.checkpoint && (
-            <button
-              className="continue-card"
-              onClick={() =>
-                onOpenReader(
-                  selectedChapter,
-                  chProg.checkpoint!.section,
-                  chProg.checkpoint!.stepIndex
-                )
-              }
-            >
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 11, color: 'var(--accent-gold)', fontWeight: 700 }}>
-                  RESUME CHECKPOINT
+        <div className="lib-body">
+          {/* Left summary pane */}
+          <aside className="lib-sidebar">
+            <div className="content-card" style={{ cursor: 'default' }}>
+              <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--label)' }}>
+                {selectedChapter.longName}
+              </div>
+              {selectedChapter.label && (
+                <div style={{ fontSize: 13, color: 'var(--label-2)', marginTop: 4 }}>
+                  {selectedChapter.label}
                 </div>
-                <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>
-                  {selectedChapter.sections[chProg.checkpoint.section]?.name ?? 'Section'}
+              )}
+              <div style={{ marginTop: 12 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: 12,
+                    color: 'var(--label-2)',
+                    marginBottom: 6,
+                  }}
+                >
+                  <span>Progress</span>
+                  <span className="tnum">{pct}%</span>
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                  Line #{chProg.checkpoint.stepIndex + 1}
+                <div className="progress-track">
+                  <div className="progress-fill" style={{ width: `${pct}%` }} />
                 </div>
               </div>
-              <Play size={20} color="#d4a373" fill="#d4a373" />
-            </button>
-          )}
+            </div>
 
-          <div className="chapter-list">
-            {selectedChapter.sections.map((sec, idx) => {
-              const isRead = readSet.has(idx);
-              return (
-                <button
-                  key={`${sec.questId}-${idx}`}
-                  className="chapter-card"
-                  onClick={() => onOpenReader(selectedChapter, idx, 0)}
-                >
-                  <div className="chapter-card-top">
+            {chProg?.checkpoint ? (
+              <button
+                className="continue-card"
+                onClick={() =>
+                  onOpenReader(
+                    selectedChapter,
+                    chProg.checkpoint!.section,
+                    chProg.checkpoint!.stepIndex
+                  )
+                }
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--tint)' }}>
+                    Resume reading
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 14,
+                      fontWeight: 600,
+                      color: 'var(--label)',
+                      marginTop: 2,
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {selectedChapter.sections[chProg.checkpoint.section]?.name ?? 'Section'}
+                  </div>
+                  <div className="tnum" style={{ fontSize: 12, color: 'var(--label-2)', marginTop: 2 }}>
+                    Line {chProg.checkpoint.stepIndex + 1}
+                  </div>
+                </div>
+                <span className="play-badge">
+                  <Play size={16} fill="currentColor" />
+                </span>
+              </button>
+            ) : (
+              <button
+                className="primary-btn"
+                style={{ width: '100%' }}
+                onClick={() => onOpenReader(selectedChapter, 0, 0)}
+              >
+                <Play size={15} fill="currentColor" />
+                Start reading
+              </button>
+            )}
+          </aside>
+
+          {/* Right inset grouped section list */}
+          <main className="lib-main">
+            <div className="inset-list">
+              {selectedChapter.sections.map((sec, idx) => {
+                const isRead = readSet.has(idx);
+                return (
+                  <button
+                    key={`${sec.questId}-${idx}`}
+                    className="inset-row"
+                    onClick={() => onOpenReader(selectedChapter, idx, 0)}
+                  >
                     <div style={{ minWidth: 0 }}>
-                      <div className="chapter-name">
+                      <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--label)' }}>
                         {idx + 1}. {sec.name}
                       </div>
-                      <div className="chapter-sub">
+                      <div style={{ fontSize: 12, color: 'var(--label-2)', marginTop: 2 }}>
                         {sec.spotName ? `${sec.spotName} · ` : ''}
                         {sec.scripts.length} script{sec.scripts.length === 1 ? '' : 's'}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      {isRead && <CheckCircle2 size={16} color="#8ab88a" />}
-                      <ChevronRight size={16} color="#7f7267" />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                      {isRead && <CheckCircle2 size={16} color="var(--sys-green)" />}
+                      <ChevronRight size={16} color="var(--label-3)" />
                     </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                  </button>
+                );
+              })}
+            </div>
+          </main>
         </div>
 
         {mediaModalChapter !== undefined && (
@@ -186,103 +242,171 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     );
   }
 
+  // Landscape-First Home / Library Screen
   return (
     <div className="app-shell">
-      <div className="top-bar">
-        <div className="top-bar-title">
-          <div className="brand-dot" />
-          <div>
-            <h1>FGO Offline Reader</h1>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-              {catalog.chapters.length} stories bundled offline
-            </div>
+      {/* Floating Liquid Glass Header Bar */}
+      <div className="lib-header-wrap">
+        <header className="lib-header glass glass-text" data-refract="0.8">
+          <div className="lib-brand">
+            <span className="lib-brand-mark" />
+            <h1>FGO Reader</h1>
           </div>
-        </div>
 
-        <button
-          className="icon-btn"
-          onClick={() => setMediaModalChapter(null)}
-          aria-label="Offline media storage"
-        >
-          <HardDrive size={16} />
-          Cache
-        </button>
+          <div className="segmented" role="tablist" aria-label="Story categories">
+            {(
+              [
+                ['main', 'Main story'],
+                ['events', 'Events'],
+                ['interludes', 'Interludes'],
+                ['bookmarks', `Bookmarks (${bookmarks.length})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => setTab(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="lib-header-right">
+            {tab !== 'bookmarks' && (
+              <div className="lib-search">
+                <Search size={14} />
+                <input
+                  type="search"
+                  placeholder="Search stories"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </div>
+            )}
+            <button
+              className="glass-chip-btn"
+              onClick={() => setMediaModalChapter(null)}
+              aria-label="Offline cache"
+            >
+              <HardDrive size={14} />
+              Cache
+            </button>
+          </div>
+        </header>
       </div>
 
-      <div className="tab-bar">
-        <button
-          className={`tab-pill ${tab === 'main' ? 'active' : ''}`}
-          onClick={() => setTab('main')}
-        >
-          Main Story
-        </button>
-        <button
-          className={`tab-pill ${tab === 'events' ? 'active' : ''}`}
-          onClick={() => setTab('events')}
-        >
-          Events
-        </button>
-        <button
-          className={`tab-pill ${tab === 'interludes' ? 'active' : ''}`}
-          onClick={() => setTab('interludes')}
-        >
-          Interludes
-        </button>
-        <button
-          className={`tab-pill ${tab === 'bookmarks' ? 'active' : ''}`}
-          onClick={() => setTab('bookmarks')}
-        >
-          Bookmarks ({bookmarks.length})
-        </button>
-      </div>
-
-      <div className="scroll-area">
-        {/* Continue Reading Hero */}
-        {lastScene && tab !== 'bookmarks' && !query && (
-          <button
-            className="continue-card"
-            onClick={() => {
-              const ch = chapterById.get(lastScene.chapterId);
-              if (ch) onOpenReader(ch, lastScene.sectionIndex, lastScene.stepIndex);
-            }}
-          >
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--accent-gold)' }}>
-                CONTINUE READING
+      {/* Widescreen Two-Column Body */}
+      <div className="lib-body">
+        {/* Left Sidebar Pane: Continue Reading + Arc Filters */}
+        <aside className="lib-sidebar">
+          {lastScene ? (
+            <button
+              className="continue-card"
+              onClick={() => {
+                const ch = chapterById.get(lastScene.chapterId);
+                if (ch) onOpenReader(ch, lastScene.sectionIndex, lastScene.stepIndex);
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--tint)' }}>
+                  Continue reading
+                </div>
+                <div
+                  style={{
+                    fontSize: 14,
+                    fontWeight: 600,
+                    color: 'var(--label)',
+                    marginTop: 3,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {lastScene.chapterName}
+                </div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: 'var(--label-2)',
+                    marginTop: 2,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {lastScene.sectionName} · Line {lastScene.stepIndex + 1}
+                </div>
               </div>
-              <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>
-                {lastScene.chapterName}
+              <span className="play-badge">
+                <Play size={16} fill="currentColor" />
+              </span>
+            </button>
+          ) : (
+            <div className="content-card" style={{ cursor: 'default' }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--label)' }}>
+                Offline library ready
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                {lastScene.sectionName} · Line #{lastScene.stepIndex + 1}
+              <div style={{ fontSize: 12, color: 'var(--label-2)', marginTop: 4, lineHeight: 1.45 }}>
+                {catalog.chapters.length} stories bundled offline. Select any chapter to start reading.
               </div>
             </div>
-            <Play size={22} color="#d4a373" fill="#d4a373" />
-          </button>
-        )}
+          )}
 
-        {tab !== 'bookmarks' && (
-          <div className="search-box">
-            <Search size={16} />
-            <input
-              type="search"
-              placeholder={`Search ${tab === 'main' ? 'Singularities & Lostbelts' : tab}...`}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-        )}
-
-        {/* Main Story Arcs */}
-        {tab === 'main' &&
-          groupedMain.map((group) => (
-            <div key={group.id}>
-              <div className="arc-header">
-                <h2>{group.name}</h2>
-                <span>{group.chapters.length} chapters</span>
+          {tab === 'main' && (
+            <div className="arc-nav-group">
+              <div className="section-title" style={{ paddingTop: 6 }}>
+                Story arcs
               </div>
-              <div className="chapter-list">
-                {group.chapters.map((ch) => {
+              <button
+                className={`arc-nav-btn ${selectedArcId === 'all' ? 'active' : ''}`}
+                onClick={() => setSelectedArcId('all')}
+              >
+                <span>All main chapters</span>
+                <span className="arc-nav-count">
+                  {Object.values(mainArcCounts).reduce((a, b) => a + b, 0)}
+                </span>
+              </button>
+              {catalog.arcs.map((arc) => (
+                <button
+                  key={arc.id}
+                  className={`arc-nav-btn ${selectedArcId === arc.id ? 'active' : ''}`}
+                  onClick={() => setSelectedArcId(arc.id)}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {arc.name}
+                  </span>
+                  <span className="arc-nav-count">{mainArcCounts[arc.id] ?? 0}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {tab !== 'main' && (
+            <div className="content-card" style={{ cursor: 'default' }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--label)' }}>
+                {tab === 'events'
+                  ? 'Events archive'
+                  : tab === 'interludes'
+                  ? 'Servant interludes'
+                  : 'Saved bookmarks'}
+              </div>
+              <div className="tnum" style={{ fontSize: 12, color: 'var(--label-2)', marginTop: 4 }}>
+                {tab === 'bookmarks'
+                  ? `${bookmarks.length} bookmarked lines`
+                  : `${filteredChapters.length} stories available offline`}
+              </div>
+            </div>
+          )}
+        </aside>
+
+        {/* Right Main Content Pane */}
+        <main className="lib-main">
+          {tab !== 'bookmarks' ? (
+            filteredChapters.length > 0 ? (
+              <div className="chapter-grid">
+                {filteredChapters.map((ch) => {
                   const readCount = progress.fgo[ch.id]?.read.length ?? 0;
                   const total = ch.sections.length;
                   const pct = total ? Math.round((readCount / total) * 100) : 0;
@@ -299,12 +423,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                           <div className="chapter-name">{ch.name}</div>
                           <div className="chapter-sub">
                             {ch.label ? `${ch.label} · ` : ''}
-                            {total} sections
+                            {total} section{total === 1 ? '' : 's'}
                           </div>
                         </div>
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                          {cached && <span className="badge green">Media</span>}
-                          <span className={`badge ${pct === 100 ? 'green' : 'gold'}`}>
+                        <div style={{ display: 'flex', gap: 5, alignItems: 'center', flexShrink: 0 }}>
+                          {cached && <span className="meta-pill complete">Cached</span>}
+                          <span className={`meta-pill ${pct === 100 ? 'complete' : ''}`}>
                             {readCount}/{total}
                           </span>
                         </div>
@@ -316,58 +440,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                   );
                 })}
               </div>
-            </div>
-          ))}
-
-        {/* Events & Interludes */}
-        {(tab === 'events' || tab === 'interludes') && (
-          <div className="chapter-list">
-            {filteredChapters.map((ch) => {
-              const readCount = progress.fgo[ch.id]?.read.length ?? 0;
-              const total = ch.sections.length;
-              return (
-                <button
-                  key={ch.id}
-                  className="chapter-card"
-                  onClick={() => setSelectedChapter(ch)}
-                >
-                  <div className="chapter-card-top">
-                    <div style={{ minWidth: 0 }}>
-                      <div className="chapter-name">{ch.name}</div>
-                      <div className="chapter-sub">
-                        {ch.label} · {total} section{total === 1 ? '' : 's'}
-                      </div>
-                    </div>
-                    <span className="badge">
-                      {readCount}/{total}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-            {filteredChapters.length === 0 && (
-              <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 32 }}>
+            ) : (
+              <div style={{ textAlign: 'center', color: 'var(--label-2)', padding: 40 }}>
                 No matching stories found.
               </div>
-            )}
-          </div>
-        )}
-
-        {/* Bookmarks */}
-        {tab === 'bookmarks' && (
-          <div className="chapter-list">
-            {bookmarks.length === 0 ? (
-              <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 40 }}>
-                <Bookmark size={28} style={{ opacity: 0.4, marginBottom: 8 }} />
-                <div>No bookmarks yet. Tap the bookmark icon while reading any line.</div>
-              </div>
-            ) : (
-              bookmarks.map((bm) => (
-                <div
-                  key={bm.id}
-                  className="chapter-card"
-                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
-                >
+            )
+          ) : bookmarks.length === 0 ? (
+            <div style={{ textAlign: 'center', color: 'var(--label-2)', padding: 48 }}>
+              <Bookmark size={28} style={{ opacity: 0.4, marginBottom: 8 }} />
+              <div>No bookmarks yet. Tap the bookmark icon while reading any line.</div>
+            </div>
+          ) : (
+            <div className="inset-list">
+              {bookmarks.map((bm) => (
+                <div key={bm.id} className="inset-row">
                   <button
                     style={{ flex: 1, textAlign: 'left', minWidth: 0 }}
                     onClick={() => {
@@ -375,14 +461,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                       if (ch) onOpenReader(ch, bm.sectionIndex, bm.stepIndex);
                     }}
                   >
-                    <div style={{ fontSize: 12, color: 'var(--accent-gold)', fontWeight: 700 }}>
-                      {bm.chapterName} · {bm.sectionName} (#{bm.stepIndex + 1})
+                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--tint)' }}>
+                      {bm.chapterName} · {bm.sectionName} (Line {bm.stepIndex + 1})
                     </div>
-                    <div style={{ fontSize: 13, fontWeight: 600, marginTop: 4 }}>{bm.speaker}</div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--label)', marginTop: 3 }}>
+                      {bm.speaker}
+                    </div>
                     <div
                       style={{
                         fontSize: 12,
-                        color: 'var(--text-secondary)',
+                        color: 'var(--label-2)',
                         marginTop: 2,
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
@@ -397,13 +485,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
                     onClick={() => onRemoveBookmark(bm.id)}
                     aria-label="Remove bookmark"
                   >
-                    <Trash2 size={15} color="#e06c75" />
+                    <Trash2 size={16} color="var(--sys-red)" />
                   </button>
                 </div>
-              ))
-            )}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </main>
       </div>
 
       {mediaModalChapter !== undefined && (

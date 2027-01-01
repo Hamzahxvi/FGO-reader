@@ -14,7 +14,7 @@ const KEYS = {
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
   textScale: 1.0,
-  boxOpacity: 0.9,
+  boxOpacity: 0.68,
   speed: 'normal',
   masterName: 'Ritsuka',
   masterGender: 'male',
@@ -22,7 +22,6 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   muted: false,
   mediaMode: 'online-fallback',
   autoPlaySeconds: 3.2,
-  orientationLock: 'auto',
 };
 
 function readJson<T>(key: string, fallback: T): T {

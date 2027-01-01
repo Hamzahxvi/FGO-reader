@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, HardDrive, Music, Trash2, X, CheckCircle2, Image as ImageIcon } from 'lucide-react';
+import { CheckCircle2, Download, HardDrive, Image as ImageIcon, Music, Trash2, X } from 'lucide-react';
 import type { ChapterMeta, MediaMode } from '../types';
 import { loadChunk } from '../lib/storyStore';
 import { extractMediaAssetsFromScripts } from '../lib/fgoParser';
@@ -110,11 +110,11 @@ export const MediaManagerModal: React.FC<MediaManagerModalProps> = ({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card glass glass-text" data-refract="0.8" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <HardDrive size={18} color="#d4a373" />
-            <h3>Offline Media Manager</h3>
+            <HardDrive size={17} color="var(--tint)" />
+            <h3>Offline media cache</h3>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label="Close">
             <X size={18} />
@@ -122,71 +122,55 @@ export const MediaManagerModal: React.FC<MediaManagerModalProps> = ({
         </div>
 
         <div className="modal-body">
-          <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 0, lineHeight: 1.5 }}>
-            All FGO story text is bundled 100% offline inside the app. Download optional
-            backgrounds, character sprites, and BGM to Android local storage for offline visual
-            novel playback.
+          <p style={{ fontSize: 13, color: 'var(--label-2)', margin: 0, lineHeight: 1.5 }}>
+            All FGO story text is bundled offline inside the app. Cache chapter backgrounds,
+            character sprites, and BGM locally for full offline playback.
           </p>
 
-          {/* Media mode toggle */}
-          <div className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-            <div>
-              <div className="setting-label">Media Playback Mode</div>
-              <div className="setting-desc">Control how sprites, backgrounds, and BGM load</div>
-            </div>
-            <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-              {(
-                [
-                  ['online-fallback', 'Cache + Online'],
-                  ['cached-only', 'Offline Only'],
-                  ['text-only', 'Text Only'],
-                ] as const
-              ).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  className={`tab-pill ${mediaMode === mode ? 'active' : ''}`}
-                  style={{ flex: 1, textAlign: 'center', padding: '8px 6px', fontSize: 12 }}
-                  onClick={() => onChangeMediaMode(mode)}
-                >
-                  {label}
-                </button>
-              ))}
+          <div className="modal-group">
+            <div className="setting-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+              <div>
+                <div className="setting-label">Media playback mode</div>
+                <div className="setting-desc">Control how sprites, backgrounds, and BGM load</div>
+              </div>
+              <div className="segmented" style={{ marginTop: 6 }}>
+                {(
+                  [
+                    ['online-fallback', 'Cache + Online'],
+                    ['cached-only', 'Offline only'],
+                    ['text-only', 'Text only'],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    aria-selected={mediaMode === mode}
+                    style={{ flex: 1 }}
+                    onClick={() => onChangeMediaMode(mode)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          {/* Current chapter download card */}
           {chapter && (
-            <div
-              style={{
-                marginTop: 14,
-                padding: 14,
-                borderRadius: 12,
-                background: 'var(--bg-elevated)',
-                border: '1px solid var(--border-subtle)',
-              }}
-            >
-              <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>{chapter.name}</div>
+            <div className="content-card" style={{ cursor: 'default' }}>
+              <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 6 }}>{chapter.name}</div>
               {scanning ? (
-                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                <div style={{ fontSize: 12, color: 'var(--label-2)' }}>
                   Scanning chapter scripts for media assets...
                 </div>
               ) : assetCounts ? (
                 <>
-                  <div
-                    style={{
-                      display: 'flex',
-                      gap: 8,
-                      flexWrap: 'wrap',
-                      marginBottom: 12,
-                    }}
-                  >
-                    <span className="badge">
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                    <span className="meta-pill">
                       <ImageIcon size={12} /> {assetCounts.bgs} backgrounds
                     </span>
-                    <span className="badge">
+                    <span className="meta-pill">
                       <ImageIcon size={12} /> {assetCounts.figs} sprites
                     </span>
-                    <span className="badge">
+                    <span className="meta-pill">
                       <Music size={12} /> {assetCounts.bgms} BGMs
                     </span>
                   </div>
@@ -197,7 +181,7 @@ export const MediaManagerModal: React.FC<MediaManagerModalProps> = ({
                       alignItems: 'center',
                       gap: 8,
                       fontSize: 13,
-                      color: 'var(--text-secondary)',
+                      color: 'var(--label-2)',
                       marginBottom: 12,
                     }}
                   >
@@ -207,28 +191,26 @@ export const MediaManagerModal: React.FC<MediaManagerModalProps> = ({
                       onChange={(e) => setIncludeBgm(e.target.checked)}
                       disabled={downloading}
                     />
-                    Include BGM audio tracks (larger download)
+                    Include BGM audio tracks
                   </label>
 
                   {progress && (
                     <div style={{ marginBottom: 12 }}>
                       <div
+                        className="tnum"
                         style={{
                           display: 'flex',
                           justifyContent: 'space-between',
                           fontSize: 12,
-                          color: 'var(--text-secondary)',
+                          color: 'var(--label-2)',
                           marginBottom: 6,
                         }}
                       >
                         <span>
-                          {progress.completed} / {progress.total} assets (
-                          {formatBytes(progress.bytes)})
+                          {progress.completed} / {progress.total} files ({formatBytes(progress.bytes)})
                         </span>
                         {progress.failed > 0 && (
-                          <span style={{ color: 'var(--danger)' }}>
-                            {progress.failed} skipped
-                          </span>
+                          <span style={{ color: 'var(--sys-red)' }}>{progress.failed} skipped</span>
                         )}
                       </div>
                       <div className="progress-track">
@@ -242,87 +224,59 @@ export const MediaManagerModal: React.FC<MediaManagerModalProps> = ({
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    {!downloading ? (
-                      <button
-                        className="primary-btn"
-                        style={{ flex: 1 }}
-                        onClick={handleDownload}
-                      >
-                        <Download size={16} />
-                        Download Chapter Media
-                      </button>
-                    ) : (
-                      <button
-                        className="danger-btn"
-                        style={{ flex: 1 }}
-                        onClick={handleCancel}
-                      >
-                        Cancel Download
-                      </button>
-                    )}
-                  </div>
+                  {!downloading ? (
+                    <button
+                      className="primary-btn"
+                      style={{ width: '100%' }}
+                      onClick={handleDownload}
+                    >
+                      <Download size={15} />
+                      Download chapter media
+                    </button>
+                  ) : (
+                    <button
+                      className="destructive-btn"
+                      style={{ width: '100%' }}
+                      onClick={handleCancel}
+                    >
+                      Cancel download
+                    </button>
+                  )}
                 </>
               ) : null}
             </div>
           )}
 
-          {/* Storage summary */}
-          <div style={{ marginTop: 18 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: 10,
-              }}
-            >
+          <div className="modal-group">
+            <div className="setting-row">
               <div>
-                <div style={{ fontSize: 14, fontWeight: 700 }}>Local Media Storage</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                <div className="setting-label">Local media storage</div>
+                <div className="setting-desc tnum">
                   {stats.totalAssets} cached files · {formatBytes(stats.totalBytes)}
                 </div>
               </div>
               {stats.totalAssets > 0 && (
-                <button className="danger-btn" onClick={handleClear}>
-                  <Trash2 size={14} /> Clear All
+                <button className="destructive-btn" onClick={handleClear}>
+                  <Trash2 size={14} /> Clear all
                 </button>
               )}
             </div>
 
-            {stats.chapters.length === 0 ? (
-              <div style={{ fontSize: 13, color: 'var(--text-muted)', padding: '8px 0' }}>
-                No chapter media downloaded yet. Open any chapter to cache its assets for offline
-                viewing.
-              </div>
-            ) : (
-              <div className="chapter-list">
-                {stats.chapters.map((c) => (
-                  <div
-                    key={c.chapterId}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '10px 12px',
-                      borderRadius: 10,
-                      background: 'rgba(255,255,255,0.03)',
-                      border: '1px solid var(--border-subtle)',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <CheckCircle2 size={15} color="#8ab88a" />
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 600 }}>{c.chapterName}</div>
-                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                          {c.urls.length} files · {formatBytes(c.bytes)}
-                        </div>
-                      </div>
+            {stats.chapters.map((c) => (
+              <div key={c.chapterId} className="setting-row">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <CheckCircle2 size={15} color="var(--sys-green)" />
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--label)' }}>
+                      {c.chapterName}
+                    </div>
+                    <div className="tnum" style={{ fontSize: 12, color: 'var(--label-2)' }}>
+                      {c.urls.length} files · {formatBytes(c.bytes)}
                     </div>
                   </div>
-                ))}
+                </div>
               </div>
-            )}
+            ))}
           </div>
         </div>
       </div>

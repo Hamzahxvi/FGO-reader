@@ -50,25 +50,6 @@ export const App: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  // Apply optional orientation lock (Auto / Portrait / Landscape)
-  useEffect(() => {
-    const orientation = window.screen?.orientation as
-      | (ScreenOrientation & { lock?: (o: string) => Promise<void>; unlock?: () => void })
-      | undefined;
-    if (!orientation) return;
-    try {
-      if (settings.orientationLock === 'auto') {
-        orientation.unlock?.();
-      } else if (settings.orientationLock === 'portrait') {
-        orientation.lock?.('portrait')?.catch(() => {});
-      } else if (settings.orientationLock === 'landscape') {
-        orientation.lock?.('landscape')?.catch(() => {});
-      }
-    } catch {
-      // Ignore on unsupported browsers
-    }
-  }, [settings.orientationLock]);
-
   const handleUpdateSettings = (next: ReaderSettings) => {
     setSettings(next);
     saveSettings(next);

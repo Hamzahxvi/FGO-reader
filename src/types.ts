@@ -147,11 +147,10 @@ export interface BookmarkItem {
 
 export type TextSpeed = 'slow' | 'normal' | 'fast' | 'instant';
 export type MediaMode = 'cached-only' | 'online-fallback' | 'text-only';
-export type OrientationLock = 'auto' | 'portrait' | 'landscape';
 
 export interface ReaderSettings {
   textScale: number; // 0.75 .. 1.5
-  boxOpacity: number; // 0.4 .. 1.0
+  boxOpacity: number; // 0.4 .. 0.92
   speed: TextSpeed;
   masterName: string;
   masterGender: 'male' | 'female';
@@ -159,5 +158,4 @@ export interface ReaderSettings {
   muted: boolean;
   mediaMode: MediaMode;
   autoPlaySeconds: number;
-  orientationLock: OrientationLock;
 }
