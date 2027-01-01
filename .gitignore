@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+*.apk
+
+# Scraper raw cache (large uncompressed temp files)
+.scraper_cache/
+
+# Android / Gradle caches & local signing
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/public/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+android/captures/
+*.jks
+*.keystore
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/types.ts","./src/components/LibraryView.tsx","./src/components/MediaManagerModal.tsx","./src/components/RichText.tsx","./src/components/VisualNovelReader.tsx","./src/lib/fgoParser.ts","./src/lib/mediaCache.ts","./src/lib/storage.ts","./src/lib/storyStore.ts"],"version":"5.9.3"}

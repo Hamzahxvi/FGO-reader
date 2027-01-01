@@ -1,0 +1,65 @@
+{
+  "generatedAt": "2027-01-01T04:42:00Z",
+  "counts": {
+    "mainChapters": 42,
+    "eventChapters": 115,
+    "interludeServants": 216,
+    "totalChapters": 373,
+    "totalSections": 3264,
+    "uniqueScriptsRequested": 8534,
+    "uniqueScriptsDownloaded": 8532,
+    "failedScripts": 2
+  },
+  "chunks": {
+    "events-2015-2017.json.gz": {
+      "scripts": 723,
+      "bytes": 1409780
+    },
+    "events-2018-2019.json.gz": {
+      "scripts": 791,
+      "bytes": 2227117
+    },
+    "events-2020-2021.json.gz": {
+      "scripts": 1021,
+      "bytes": 2768264
+    },
+    "events-2022-2023.json.gz": {
+      "scripts": 787,
+      "bytes": 2884125
+    },
+    "events-2024-plus.json.gz": {
+      "scripts": 1393,
+      "bytes": 5875490
+    },
+    "interludes.json.gz": {
+      "scripts": 1097,
+      "bytes": 2365412
+    },
+    "main-arc1.json.gz": {
+      "scripts": 731,
+      "bytes": 1266093
+    },
+    "main-arc15.json.gz": {
+      "scripts": 340,
+      "bytes": 1140876
+    },
+    "main-arc2.json.gz": {
+      "scripts": 1342,
+      "bytes": 5037173
+    },
+    "main-arc25.json.gz": {
+      "scripts": 593,
+      "bytes": 2659882
+    },
+    "main-arc3.json.gz": {
+      "scripts": 46,
+      "bytes": 218828
+    }
+  },
+  "catalogBytes": 122855,
+  "figuresBytes": 30854,
+  "failedScriptIds": [
+    "9401500010",
+    "9401530010"
+  ]
+}
